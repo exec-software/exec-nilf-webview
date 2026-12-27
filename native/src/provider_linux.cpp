@@ -19,6 +19,7 @@
 #include "nilwebview/clipboard_v1.h"
 #include "nilwebview/graphics_v1.h"
 #include "nilwebview/gtk4_v1.h"
+#include "nilwebview/browser_v1.h"
 #include <gtk/gtk.h>
 #if defined(GDK_WINDOWING_X11) && defined(NILWV_HAVE_X11)
 #include <X11/Xatom.h>
@@ -29,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <deque>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -93,6 +95,38 @@ void cancel_download(WebKitNetworkSession *, WebKitDownload *download, gpointer)
     webkit_download_cancel(download);
 }
 
+// Browser updates are observations of a single main view. Keep them out of
+// the v1 event stream: there is no host operation ID for a page's own load.
+struct BrowserEvents {
+    struct Update { std::int64_t kind; std::string uri; };
+    std::deque<Update> pending;
+    std::size_t bytes = 0;
+    bool overflow = false;
+
+    void push(std::int64_t kind, std::string uri) {
+        if (overflow) return;
+        const auto size = sizeof(Update) + uri.size();
+        if (pending.size() >= NILWV_MAX_EVENTS || size > NILWV_MAX_QUEUED_BYTES - bytes) {
+            // Never let an incomplete sequence look like an ordinary empty
+            // queue. Close and remount this child to recover.
+            pending.clear();
+            bytes = 0;
+            overflow = true;
+            return;
+        }
+        pending.push_back({kind, std::move(uri)});
+        bytes += size;
+    }
+    void poll(Context &state, nilwv_result_v1 *out) {
+        if (pending.empty()) { success(out, 0); return; }
+        const auto &event = pending.front();
+        state.text(out, event.uri);
+        out->number = event.kind;
+        bytes -= sizeof(Update) + event.uri.size();
+        pending.pop_front();
+    }
+};
+
 struct LinuxWindow final : nilwebview::Window {
     std::weak_ptr<LinuxContext> context;
     GtkWindow *shell = nullptr;
@@ -100,6 +134,7 @@ struct LinuxWindow final : nilwebview::Window {
     int minimum_width = 0;
     int minimum_height = 0;
     WebKitWebView *view = nullptr;
+    std::optional<BrowserEvents> browser;
     WebKitUserContentManager *manager = nullptr;
     GtkCssProvider *transparent_style = nullptr;
     GdkRGBA original_background{};
@@ -507,6 +542,18 @@ void chooser_dialog_response(GtkNativeDialog *dialog, int response, gpointer dat
 }
 G_GNUC_END_IGNORE_DEPRECATIONS
 
+void browser_update(LinuxContext &state, const std::shared_ptr<LinuxWindow> &window, std::int64_t kind) {
+    if (!window->browser || window->browser->overflow) return;
+    // WebKit's policy action may belong to a subframe. Only the WebView's
+    // own active URI is suitable here, and never as page-message provenance.
+    std::string uri;
+    if (!copy_native(webkit_web_view_get_uri(window->view), uri)) {
+        state.provider_failed(window, "Browser URL exceeds the provider text bound");
+        return;
+    }
+    if (!uri.empty()) window->browser->push(kind, std::move(uri));
+}
+
 void load_changed(WebKitWebView *, WebKitLoadEvent event, gpointer data) noexcept {
     callback(data, [&](LinuxContext &state, const auto &window) {
         if (event == WEBKIT_LOAD_STARTED) {
@@ -517,9 +564,13 @@ void load_changed(WebKitWebView *, WebKitLoadEvent event, gpointer data) noexcep
             if (window->spelling) window->spelling->document_changed();
             window->load_started = true;
             window->fragment_navigation = false;
+            browser_update(state, window, NILWV_BROWSER_STARTED);
             return;
         }
+        if (event == WEBKIT_LOAD_REDIRECTED) browser_update(state, window, NILWV_BROWSER_REDIRECTED);
+        if (event == WEBKIT_LOAD_COMMITTED) browser_update(state, window, NILWV_BROWSER_COMMITTED);
         if (event != WEBKIT_LOAD_FINISHED || !window->load_started) return;
+        browser_update(state, window, NILWV_BROWSER_FINISHED);
         window->load_started = false;
         window->fragment_navigation = false;
         window->cancel_fragment_dispatch();
@@ -586,12 +637,13 @@ void microphone_renewal_checked(GObject *object, GAsyncResult *result, gpointer 
 }
 
 void document_uri_changed(WebKitWebView *, GParamSpec *, gpointer data) noexcept {
-    callback(data, [](LinuxContext &, const auto &window) {
+    callback(data, [](LinuxContext &state, const auto &window) {
         window->invalidate_screenshots();
         window->check_microphone();
         if (window->client_chrome) window->client_chrome->document_uri_changed();
         if (window->inspector) window->inspector->document_uri_changed();
         if (window->spelling) window->spelling->document_changed();
+        browser_update(state, window, NILWV_BROWSER_URI_CHANGED);
     });
 }
 
@@ -606,6 +658,7 @@ void window_unmapped(GtkWidget *, gpointer data) noexcept {
 
 gboolean load_failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *error, gpointer data) noexcept {
     callback(data, [&](LinuxContext &state, const auto &window) {
+        browser_update(state, window, NILWV_BROWSER_FAILED);
         window->load_started = false;
         window->fragment_navigation = false;
         window->cancel_fragment_dispatch();
@@ -646,9 +699,14 @@ gboolean decide_policy(WebKitWebView *, WebKitPolicyDecision *decision,
             if (window->initial_policy && uri == window->requested_uri) {
                 window->initial_policy = false;
                 allowed = true;
+            } else if (window->browser && !window->browser->overflow &&
+                       uri != "about:blank" && navigation_uri(uri)) {
+                // Admit the original WebKit action, including POST data,
+                // redirects, history and subframes. Never replay it as a GET.
+                allowed = true;
             }
         }
-        if (!allowed) {
+        if (!allowed && !window->browser) {
             // GTK6's baseline action API cannot reliably identify the target
             // frame. Cancel uninitiated child-frame actions too; frame remains
             // unknown. Target URL is a request, never sender provenance.
@@ -996,6 +1054,9 @@ void NILWV_CALL navigate(nilwv_context_v1 *context, std::int64_t id,
         auto window = get_window(state, id, out);
         std::string uri;
         if (!window || !state.read_text(input, uri, out, false)) return;
+        if (window->browser && webkit_web_view_is_loading(window->view)) {
+            state.fail(out, NILWV_E_BUSY, "A browser load is already active"); return;
+        }
         if (!navigation_uri(uri)) { state.fail(out, NILWV_E_ARGUMENT, "Unsupported navigation URI"); return; }
         // Encode non-ASCII UTF-8 octets and spaces while preserving URI syntax
         // and existing escapes. The engine then canonicalizes the same request
@@ -1061,6 +1122,9 @@ void NILWV_CALL load_html(nilwv_context_v1 *context, std::int64_t id,
         auto window = get_window(state, id, out);
         std::string html;
         if (!window || !state.read_text(input, html, out)) return;
+        if (window->browser && webkit_web_view_is_loading(window->view)) {
+            state.fail(out, NILWV_E_BUSY, "A browser load is already active"); return;
+        }
         std::string requested_uri = "about:blank";
         const auto operation = state.start(window, Operation::navigation, out);
         if (!operation) return;
@@ -1437,6 +1501,78 @@ nilwebview_provider_v1_get_api(std::uint32_t version, std::uint32_t minimum_size
 extern "C" NILWV_EXPORT void NILWV_CALL
 nilwebview_provider_v1_mount_gtk4(nilwv_context_v1 *context, void *parent_box, nilwv_result_v1 *out) {
     create_view(context, nullptr, 0, 0, parent_box, out);
+}
+
+extern "C" NILWV_EXPORT void NILWV_CALL
+nilwebview_provider_v1_browser(nilwv_context_v1 *context, std::int64_t id,
+                              std::int64_t command, nilwv_result_v1 *out) noexcept {
+    invoke(context ? context->state : nullptr, out, [&](LinuxContext &state) {
+        auto window = get_window(state, id, out);
+        if (!window) return;
+        if (window->shell) {
+            state.fail(out, NILWV_E_UNAVAILABLE, "Browser navigation requires a mounted WebView"); return;
+        }
+        auto *view = window->view;
+        if (!gtk_widget_get_parent(GTK_WIDGET(view))) {
+            state.fail(out, NILWV_E_HANDLE, "The mounted WebView has lost its host slot"); return;
+        }
+        if (command < NILWV_BROWSER_ENABLE || command > NILWV_BROWSER_URI) {
+            state.fail(out, NILWV_E_ARGUMENT, "Unknown browser command"); return;
+        }
+        if (window->browser && window->browser->overflow) {
+            state.fail(out, NILWV_E_QUEUE_OVERFLOW, "Browser event queue overflowed; close and remount the view");
+            return;
+        }
+        const bool busy = window->operation || webkit_web_view_is_loading(view);
+        if (command == NILWV_BROWSER_ENABLE) {
+            if (busy) {
+                state.fail(out, NILWV_E_BUSY, "Browser mode must be enabled on an idle view"); return;
+            }
+            if (!window->browser) window->browser.emplace();
+            success(out);
+            return;
+        }
+        if (!window->browser) {
+            state.fail(out, NILWV_E_NOT_READY, "Browser navigation has not been enabled"); return;
+        }
+        switch (command) {
+        case NILWV_BROWSER_POLL:
+            window->browser->poll(state, out);
+            return;
+        case NILWV_BROWSER_URI: {
+            std::string uri;
+            if (!copy_native(webkit_web_view_get_uri(view), uri))
+                state.fail(out, NILWV_E_LIMIT, "Browser URL exceeds the provider text bound");
+            else state.text(out, uri);
+            return;
+        }
+        case NILWV_BROWSER_CAN_BACK: success(out, webkit_web_view_can_go_back(view) ? 1 : 0); return;
+        case NILWV_BROWSER_CAN_FORWARD: success(out, webkit_web_view_can_go_forward(view) ? 1 : 0); return;
+        case NILWV_BROWSER_STOP:
+            if (window->fragment_navigation && window->navigation_operation) {
+                const auto operation = std::exchange(window->navigation_operation, 0);
+                window->initial_policy = false;
+                window->fragment_navigation = false;
+                window->cancel_fragment_dispatch();
+                state.navigation_finished(window, operation, false, {}, "Navigation stopped", NILWV_FAILURE_CANCELLED);
+            }
+            webkit_web_view_stop_loading(view);
+            success(out);
+            return;
+        }
+        if (busy) {
+            state.fail(out, NILWV_E_BUSY, "A browser load or host operation is already active"); return;
+        }
+        if (command == NILWV_BROWSER_RELOAD) webkit_web_view_reload(view);
+        else if (command == NILWV_BROWSER_BACK && webkit_web_view_can_go_back(view))
+            webkit_web_view_go_back(view);
+        else if (command == NILWV_BROWSER_FORWARD && webkit_web_view_can_go_forward(view))
+            webkit_web_view_go_forward(view);
+        else {
+            state.fail(out, NILWV_E_UNAVAILABLE, "No browser history entry in this direction"); return;
+        }
+        success(out);
+    });
 }
 
 extern "C" NILWV_EXPORT void NILWV_CALL

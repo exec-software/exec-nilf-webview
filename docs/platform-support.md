@@ -84,10 +84,11 @@ event and navigation rules. Showing it reveals a single expanding WebKit
 child. The host controls the slot's position, size and visibility. Close the
 view before destroying the slot. Closing leaves the box empty and reusable.
 
-To exercise this extension, configure a Linux test build with
-`-DNILWEBVIEW_TEST_GTK_MOUNT=ON`, build it and run
-`ctest -R webview.gtk-mount --output-on-failure` from the build directory
-in an owned desktop session.
+The optional [browser mode](api.md#mounted-browser-navigation) is currently
+implemented only for Linux GTK4 child views. The separate
+`nilwebview_provider_v1_browser` export requires a framework with
+`webview.v1.browser`. It does not change the base ABI or sender capabilities.
+The pinned portable framework predates both mounted extensions.
 
 Windows uses a 64-bit MSVC build and the checksum-verified Microsoft WebView2
 SDK acquired by `scripts/fetch-webview2.py`. Pass the extracted SDK directory
@@ -109,6 +110,31 @@ Install Xcode Command Line Tools or use a suitable Xcode runner. The system
 WebKit version follows the OS; record the OS, architecture and toolchain when
 testing. Build Intel and Apple Silicon independently. A compile-only hosted
 job does not demonstrate an available window server or functioning browser.
+
+## Testing mounted navigation
+
+Install the Linux development packages above plus libsoup 3 development
+files (`libsoup-3.0-dev` on Ubuntu), Xvfb and a session bus. From the
+repository root, run the two optional native GTK tests on a private display
+with the WebKit sandbox enabled.
+
+```sh
+cmake -S . -B build/gtk -DCMAKE_BUILD_TYPE=Release -DNILWEBVIEW_TEST_GTK_MOUNT=ON
+cmake --build build/gtk --parallel 2
+GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a -s "-screen 0 1200x900x24 -nolisten tcp" \
+  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser)$' --output-on-failure --no-tests=error
+```
+
+`webview.gtk-mount` checks the native child lifecycle.
+[`webview.gtk-browser`](../tests/native/provider_gtk_browser_tests.cpp) serves
+synthetic documents on a temporary loopback port. It checks default link
+refusal before dispatch, opt-in redirects and links, the original POST body,
+child frames, popup refusal, history, reload, stop, fragment and same-document
+updates, operation completions, queue overflow and invalid handles. Each test
+has a 45-second timeout. These native tests exercise WebKitGTK directly.
+The [Matrix](../tests/matrix/browser_navigation.matrix) and
+[Ny](../tests/ny/browser_navigation.ny) consumers separately check the typed
+API with the framework's synthetic and legacy providers.
 
 ## Qualification expectations
 

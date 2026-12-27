@@ -1,0 +1,115 @@
+book nilwebview.tests.browser_navigation
+
+read nilwebview
+read nilwebview.browser
+read nil.std.core.option
+read nil.std.core.result
+read nil.std.system.std_sys
+
+!!! The NIL synthetic browser fixture delivers notifications synchronously.
+!!! Require exactly one base event for Ready or a navigation operation.
+base-event receives surface as Window, identity as number returns boolean begin paragraph
+    value answer is poll-event with surface
+    when answer.is-error with nothing then give no end when
+    value pending is answer.unwrap with nothing
+    when pending.is-none with nothing then give no end when
+    value notice is pending.unwrap with nothing
+    consider notice.kind
+        when EventKind.Ready then give identity equals 0
+        when EventKind.NavigationCompleted then begin block
+            when notice.operation.is-none with nothing then give no end when
+            give (notice.operation.unwrap with nothing).id equals identity
+        end block
+        otherwise give no
+    end consider
+end paragraph
+
+empty-queue receives surface as Window returns boolean begin paragraph
+    value answer is poll-browser-event with surface
+    when answer.is-error with nothing then give no end when
+    value pending as PendingBrowserEvent is answer.unwrap with nothing
+    give pending.is-none with nothing
+end paragraph
+
+check-page receives surface as Window, address as text returns boolean begin paragraph
+    when ((browser-uri with surface).unwrap-or with "") does not equal address then give no end when
+    repeat for step from 0 to 3
+        value answer is poll-browser-event with surface
+        when answer.is-error with nothing then give no end when
+        value pending is answer.unwrap with nothing
+        when pending.is-none with nothing then give no end when
+        value notice as BrowserEvent is pending.unwrap with nothing
+        when notice.uri does not equal address then give no end when
+        consider notice.kind
+            when BrowserEventKind.Started then begin block
+                when step does not equal 0 then give no end when
+            end block
+            when BrowserEventKind.Committed then begin block
+                when step does not equal 1 then give no end when
+            end block
+            when BrowserEventKind.Finished then begin block
+                when step does not equal 2 then give no end when
+            end block
+            otherwise give no
+        end consider
+    end repeat
+    give empty-queue with surface
+end paragraph
+
+visit receives surface as Window, address as text returns boolean begin paragraph
+    value answer is navigate with surface, address
+    when answer.is-error with nothing then give no end when
+    when not (base-event with surface, (answer.unwrap with nothing).id) then give no end when
+    give check-page with surface, address
+end paragraph
+
+exercise receives surface as Window, legacy as boolean returns number begin paragraph
+    when not (base-event with surface, 0) then give 10 end when
+    value enabled is enable-browser with surface
+    when legacy then
+        when enabled.is-ok with nothing then give 11 end when
+        when (poll-browser-event with surface).is-ok with nothing then give 12 end when
+        when (show-window with surface).is-error with nothing then give 13 end when
+        give 0
+    end when
+    when not (enabled.unwrap-or with no) then give 14 end when
+    when not (empty-queue with surface) then give 15 end when
+    when ((browser-uri with surface).unwrap-or with "missing") does not equal "" then give 16 end when
+    when (browser-can-back with surface).unwrap-or with yes then give 17 end when
+    when (browser-can-forward with surface).unwrap-or with yes then give 18 end when
+    when (browser-back with surface).is-ok with nothing then give 19 end when
+    when (browser-forward with surface).is-ok with nothing then give 20 end when
+    value first is "https://example.invalid/a?value=λ#one"
+    value second is "https://example.invalid/b?value=2#two"
+    when not (visit with surface, first) then give 21 end when
+    when not (visit with surface, second) then give 22 end when
+    when not ((browser-can-back with surface).unwrap-or with no) then give 23 end when
+    when not ((browser-back with surface).unwrap-or with no) then give 24 end when
+    when not (check-page with surface, first) then give 25 end when
+    when not ((browser-can-forward with surface).unwrap-or with no) then give 26 end when
+    when not ((browser-forward with surface).unwrap-or with no) then give 27 end when
+    when not (check-page with surface, second) then give 28 end when
+    when not ((browser-reload with surface).unwrap-or with no) then give 29 end when
+    when not (check-page with surface, second) then give 30 end when
+    when not ((browser-stop with surface).unwrap-or with no) then give 31 end when
+    when not (empty-queue with surface) then give 32 end when
+    give 0
+end paragraph
+
+main returns number begin paragraph
+    value count is nil.std.system::arg-count with nothing
+    when count is less than 1 or count is greater than 2 then give 1 end when
+    value legacy is count equals 2
+    when legacy and (nil.std.system::arg with 1) does not equal "legacy" then give 2 end when
+    when (configure with (nil.std.system::arg with 0)).is-error with nothing then give 3 end when
+    value created is create-window with "Synthetic browser", 640, 480
+    when created.is-error with nothing then give 4 end when
+    value surface is created.unwrap with nothing
+    value status is exercise with surface, legacy
+    when (close-window with surface).is-error with nothing then give 5 end when
+    when status does not equal 0 then give status end when
+    when (browser-uri with surface).is-ok with nothing then give 6 end when
+    when (poll-browser-event with surface).is-ok with nothing then give 7 end when
+    say "webview-browser-matrix-ok"
+    give 0
+end paragraph
