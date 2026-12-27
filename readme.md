@@ -2,8 +2,9 @@
 
 Open a desktop browser window from [Matrix](https://github.com/exec-software/exec-nil-framework),
 load a page or inline HTML, and exchange JSON messages with JavaScript.
-The Matrix application controls navigation and window lifetime. A native
-provider connects it to the browser engine on each operating system.
+The application owns window lifetime and approves navigation by default.
+On Linux a mounted view can also use [browser mode](docs/api.md#mounted-browser-navigation)
+to follow links, submit forms and manage history in WebKitGTK.
 
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)
 
@@ -75,7 +76,8 @@ tools and standard library separately. Close the native window to exit.
 
 For an application that uses Git dependencies, choose a NIL SDK with both
 [source package support](https://github.com/exec-software/exec-nil-framework/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
-and the `webview.v1` bridge. The provider test pin predates source packages.
+and the `webview.v1` bridge. The matching runtime and provider support
+[32 live views per context](docs/api.md), including mounted children.
 
 Add the following dependency to the project object in `nil.project.nildata`.
 If the array already exists, add just the item.
@@ -118,7 +120,7 @@ Treat messages as untrusted input. Require native proof of origin or frame
 identity when an action depends on it. A sender URL alone cannot establish
 origin. GTK supplies no authenticated sender metadata.
 
-Each `navigate` authorizes one initial HTTP, HTTPS, or `about:blank` request.
+By default, `navigate` authorizes one initial HTTP, HTTPS, or `about:blank` request.
 The provider cancels redirects and page-initiated document loads and reports
 `NavigationRequested`. Validate the destination and wait for the previous
 operation to finish before explicitly navigating again. Same-document URL
@@ -203,6 +205,18 @@ Use a source revision containing the mount module, a framework with the
 `webview.v1.mount` intrinsic, and the [GTK4 provider extension](docs/platform-support.md#dependencies-and-builds).
 The package example above and the portable CI pin predate child views.
 The standard window API remains available on all supported desktops.
+
+For a browser tab, also import `nilwebview.browser`. After the mounted view
+reports `Ready`, call `enable-browser` while it is idle. WebKit follows HTTP(S)
+links and redirects, preserves form submissions and maintains back/forward
+history until the view closes. Keep pumping `poll-event` and drain
+`poll-browser-event` for main-view URL and load changes. Keep the default
+policy for content that requires approval of each destination.
+
+This [optional API](docs/api.md#mounted-browser-navigation) needs the
+`webview.v1.browser` intrinsic and matching Linux provider. The
+[GTK tests](docs/platform-support.md#testing-mounted-navigation) exercise
+both navigation policies against a local site.
 
 ## Test coverage and license
 

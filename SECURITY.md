@@ -29,10 +29,17 @@ frame identity cannot satisfy an application policy that requires that proof.
 `SourceKind.NativeURL` does not establish an authenticated origin. Do not
 substitute the page's current URL or a JSON field claiming an origin.
 
-Redirects and uninitiated navigation require application approval through a
-new explicit navigation. Keep destination policy in the application and do not
-turn page messages directly into shell commands, filesystem operations or
-script source. Resource bounds and asynchronous cancellation do not guarantee
+By default, redirects and page-initiated document loads require application
+approval through a new explicit navigation. Keep this policy for views that
+must stay on approved destinations. In [browser mode](docs/api.md#mounted-browser-navigation),
+WebKit can follow HTTP(S) links, redirects, form submissions and subframe
+loads across origins without asking the host. Closing the mounted view ends
+that choice. The mode grants no new permissions, popups or URL schemes.
+The address bar can change before a load commits. Neither it nor a browser
+event identifies a message sender. GTK still reports unknown sender and frame.
+
+Do not turn page messages directly into shell commands, filesystem operations
+or script source. Resource bounds and asynchronous cancellation do not guarantee
 that a script has stopped executing or that a browser subprocess has already
 exited. The system browser engine remains responsible for its own sandbox and
 security updates.

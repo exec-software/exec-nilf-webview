@@ -11,8 +11,8 @@ qualification result or an installed-SDK compatibility guarantee.
 | macOS Intel | AppKit + WKWebView | Native frame URL, security origin when available, and frame identity | `webview-macos-x86_64` |
 | macOS Apple Silicon | AppKit + WKWebView | Same API profile as Intel, tested independently | `webview-macos-arm64` |
 
-See the [current platform runs](https://github.com/exec-software/exec-nil-framework-webview/actions/workflows/test.yml)
-and the [initial qualification PR](https://github.com/exec-software/exec-nil-framework-webview/pull/1).
+See the [current platform runs](https://github.com/exec-software/exec-nilf-webview/actions/workflows/test.yml)
+and the [initial qualification PR](https://github.com/exec-software/exec-nilf-webview/pull/1).
 A run is qualified only when its required jobs pass. Cancelled builds, missing
 desktops, partial route results and retained private profiles are failures or
 incomplete evidence, not platform passes.
@@ -20,16 +20,18 @@ incomplete evidence, not platform passes.
 ## Source qualification evidence
 
 The workflow pins framework revision
-`e7bc2a00e6854084b7b5084e29fa50456cbe8977`. Each job records its actual WebView
+`70c72d92ea6f3c182889e5b6a8d51e4f74bc3168`. Each job records its actual WebView
 checkout (including GitHub's PR merge revision), framework revision, host,
 toolchain, standard library and browser dependency identities. Download the
 job's evidence artifact to inspect those identities, exact contract inventories,
 route output, cleanup results and unchanged-source hashes.
 
-Each host must verify seven exact framework/provider contracts: 57 runtime
-checks, 28 WebView ABI checks, 40 UI ABI checks, 216 formatted-text checks,
-392 markup checks, 243 shared-provider checks and 36 JavaScript transport
-checks. It then executes four synthetic and four actual browser consumers
+Each host must verify seven exact framework/provider contracts. The runtime
+suite runs 133 checks on Linux, including browser commands, and 64 on other
+hosts, including checked refusal. Each job also runs 41 WebView ABI checks,
+46 UI ABI checks, 216 formatted-text checks, 392 markup checks, 262 shared
+provider checks and 36 JavaScript transport checks. It then executes four
+synthetic and four actual browser consumers
 through textual NIL, binary NIL, AOT and JIT. Every real-browser route must pass
 all 17 behavior groups, including navigation policy, messages, dialogs, script
 failures, copied events and window closure. No contract may be skipped.
@@ -84,10 +86,11 @@ event and navigation rules. Showing it reveals a single expanding WebKit
 child. The host controls the slot's position, size and visibility. Close the
 view before destroying the slot. Closing leaves the box empty and reusable.
 
-To exercise this extension, configure a Linux test build with
-`-DNILWEBVIEW_TEST_GTK_MOUNT=ON`, build it and run
-`ctest -R webview.gtk-mount --output-on-failure` from the build directory
-in an owned desktop session.
+The optional [browser mode](api.md#mounted-browser-navigation) is currently
+implemented only for Linux GTK4 child views. The separate
+`nilwebview_provider_v1_browser` export requires a framework with
+`webview.v1.browser`. It does not change the base ABI or sender capabilities.
+Use matching framework and provider builds for the full 32-view capacity.
 
 Windows uses a 64-bit MSVC build and the checksum-verified Microsoft WebView2
 SDK acquired by `scripts/fetch-webview2.py`. Pass the extracted SDK directory
@@ -97,7 +100,7 @@ both in qualification evidence. The initial qualification target is x86-64;
 CMake architecture selection alone does not qualify Windows ARM64. All calls
 must use the creating STA thread; the provider does not infer process-main
 identity from thread creation timestamps. Closed profiles retain a slot until
-their initialization callbacks and browser resources drain; at most 16 active
+their initialization callbacks and browser resources drain; at most 32 active
 or retiring profiles exist per context. Context destruction pumps the STA and
 waits for owned completions and browser-resource release for a shared maximum
 of 35 seconds before returning. A cleanup failure emits a diagnostic and
@@ -109,6 +112,49 @@ Install Xcode Command Line Tools or use a suitable Xcode runner. The system
 WebKit version follows the OS; record the OS, architecture and toolchain when
 testing. Build Intel and Apple Silicon independently. A compile-only hosted
 job does not demonstrate an available window server or functioning browser.
+
+## Testing mounted navigation
+
+Install the Linux development packages above plus libsoup 3 development
+files (`libsoup-3.0-dev` on Ubuntu), Xvfb and a session bus. From the
+repository root, run the three optional native GTK tests on a private display
+with the WebKit sandbox enabled.
+
+```sh
+cmake -S . -B build/gtk -DCMAKE_BUILD_TYPE=Release -DNILWEBVIEW_TEST_GTK_MOUNT=ON
+cmake --build build/gtk --parallel 2
+GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a -s "-screen 0 1200x900x24 -nolisten tcp" \
+  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser|capacity)$' --output-on-failure --no-tests=error
+```
+
+`webview.gtk-mount` checks the native child lifecycle.
+`webview.gtk-capacity` mounts 32 hidden WebKit children, checks that a 33rd
+mount leaves the box empty, closes one child and retries. It runs serially
+using only blank documents and checks teardown during initialization.
+[`webview.gtk-browser`](../tests/native/provider_gtk_browser_tests.cpp) serves
+synthetic documents on a temporary loopback port. It checks default link
+refusal before dispatch, opt-in redirects and links, the original POST body,
+child frames, popup refusal, history, reload, stop, fragment and same-document
+updates, operation completions, queue overflow and invalid handles. Each test
+has a 45-second timeout. These native tests exercise WebKitGTK directly.
+The [Matrix](../tests/matrix/browser_navigation.matrix) and
+[Ny](../tests/ny/browser_navigation.ny) consumers separately check the typed
+API with the framework's synthetic and legacy providers.
+
+To exercise the installed SDK with the real provider, set `NIL_SDK` to an
+LLVM-enabled development SDK and `NILWEBVIEW_PROVIDER` to the absolute path
+of its matching WebKitGTK provider. Run from the project root with Xvfb,
+D-Bus and xdotool installed.
+
+```sh
+python3 -B tests/test_mounted_browser.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
+python3 -B tests/test_mounted_focus.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
+```
+
+The [focus consumer](../tests/ny/mounted_focus.ny) requires the Linux UI
+runtime with mounted focus support. The keyboard test runs on a private X
+display. It checks that the page receives the first letter, then the trusted
+address input receives the next letter while the page retains its old value.
 
 ## Qualification expectations
 

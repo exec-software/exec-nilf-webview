@@ -197,6 +197,64 @@ The host owns the top-level window. The Linux provider returns
 that requires a standalone window, including window controls, modal
 configuration, file dialogs, screenshots and isolated previews.
 
+On a framework with mounted keyboard focus, call `focus-widget(slot)` on
+the dedicated, visible row or column. In Ny use
+`nil::std::ui::focus_widget(slot)`. Check that the request succeeded before
+selecting text in the child document. A DOM selection alone does not tell GTK
+where to send the next keystroke. Use `widget-focused(slot)` to query focus
+within the child. This works independently of browser navigation mode, so a
+trusted toolbar can retain the default embedded policy.
+
+## Mounted browser navigation
+
+Use the [default policy](#navigation-policy) when the application must
+approve destinations. For a browser tab, read `nilwebview.browser` alongside
+`nilwebview.mount` and `nilwebview`. This requires a framework with
+`webview.v1.browser` and a Linux provider exporting
+`nilwebview_provider_v1_browser`. A missing provider extension returns an
+error. Importing the module alone leaves navigation unchanged.
+
+Call `enable-browser with surface` on the UI thread after the mounted view
+reports `Ready` and before starting a load. It also works on an idle view
+after a load. Standalone windows cannot opt in. The choice lasts until
+close. Close and remount to return to application approval.
+
+WebKit now handles same-view HTTP(S) links, form submissions, redirects,
+subframes and history directly. New windows and page navigation to other
+schemes remain blocked. The host can still explicitly navigate to
+`about:blank`. Browser mode does not send `NavigationRequested` for these
+actions. Never replay a submission or redirect based on an observed URI.
+
+Each function takes a `Window`. Ny imports the same module and uses
+underscores, for example `enable_browser(surface)`.
+
+| Matrix function | Result | Meaning |
+| --- | --- | --- |
+| `enable-browser` | `Result of boolean, text` | Enable once per view. Repeating on an idle view succeeds. |
+| `browser-can-back`, `browser-can-forward` | `Result of boolean, text` | Whether a history entry exists in that direction. |
+| `browser-back`, `browser-forward`, `browser-reload` | `Result of boolean, text` | Request a history move or reload. Busy views and missing history entries return errors. |
+| `browser-stop` | `Result of boolean, text` | Request that WebKit stop loading. |
+| `browser-uri` | `Result of text, text` | Current main-view address, possibly empty before the first navigation. |
+| `poll-browser-event` | `Result of PendingBrowserEvent, text` | Take one queued notice or return `Option.None` when drained. |
+
+An action returning `yes` means the command was accepted. Keep calling
+`poll-event` to drive the native loop and match explicit `navigate` operations
+to their normal completions. After each pump, drain `poll-browser-event`
+until `Option.None`. This second call never pumps the UI. A
+`PendingBrowserEvent` is an `Option of BrowserEvent` with a copied `uri` and
+a `kind` from `BrowserEventKind`.
+
+- `Started`, `Redirected`, `Committed`, `Finished` and `Failed` describe
+  main-view loads. A URI can be provisional before commit.
+- `URIChanged` also covers same-document updates such as `history.pushState`.
+  These can occur without a full load.
+
+The URI is for display. It supplies no sender or frame proof. Each mounted
+view has its own browser queue limited to 256 notices and 8 MiB including
+metadata. Overflow makes browser commands fail until close and remount.
+See the [design decision](design/0001-mounted-browser-navigation.md) and
+[Linux checks](platform-support.md#testing-mounted-navigation).
+
 ## Window and operation lifecycle
 
 Creation success means that a pending handle exists. It is followed by exactly
@@ -216,8 +274,8 @@ native callback cannot publish into a closed window.
 
 Initialization and operations have 30-second deadlines, checked during polling.
 A timeout produces the corresponding failure with `FailureKind.Timeout` and
-makes the window terminal: it must be closed and recreated. Queue overflow is
-an explicit context failure; execution-context teardown releases its resources.
+makes the window terminal. Close and recreate it. Overflow in the base event
+queue fails the context. Execution-context teardown releases its resources.
 Do not assume that cancelling an evaluation stops JavaScript execution.
 
 ## Events
@@ -294,13 +352,14 @@ data. Never concatenate untrusted messages into evaluated JavaScript.
 
 ## Navigation policy
 
-Only an explicit `navigate` authorizes an initial URL request. Redirects,
+By default, only an explicit `navigate` authorizes an initial URL request. Redirects,
 page-initiated document loads and new-window requests are cancelled and reported
 as `NavigationRequested`. If an active navigation was cancelled, it completes
 with `NavigationFailed` and `FailureKind.Cancelled`. Wait for that completion,
 decode the requested JSON string, apply the application's destination policy,
 then start a new `navigate` if approved. Do not automatically follow every
-request. This policy is common to all initial providers.
+request. This is the default on every platform, including mounted views
+until the host [enables browser navigation](#mounted-browser-navigation).
 
 Host fragment navigation within the current document still has an operation
 identity and completion, and preserves that document. Requesting the exact
@@ -355,7 +414,12 @@ opaque origins remain unavailable. Current-document URLs and page-supplied
 claims are never substituted for native sender metadata. If an operation needs
 origin or main-frame proof, require that proof on the individual event.
 
-Per-field text is limited to 1 MiB. There are at most 16 windows per context.
+Per-field text is limited to 1 MiB. A context supports up to **32 live views**
+across standalone windows and mounted children. Hidden and initializing views
+count. Creation at capacity returns a checked error (`NILWV_E_LIMIT` in the
+provider) and leaves the requested slot empty. Close a view before retrying.
+An older runtime or provider can still enforce the previous limit of 16.
+
 Provider queues allow 256 events and 8 MiB including retained snapshots and
 metadata; framework snapshot copies have their own bounded storage. Retaining
 arbitrary copied Matrix events is application memory, outside the provider queue.
@@ -364,7 +428,7 @@ Browser subprocess memory and page execution are not bounded by these limits.
 The native library remains loaded for the process lifetime, including after
 context destruction. Context/profile resources are isolated from personal
 browser profiles; browser subprocesses can finish asynchronously after window
-closure. On Windows, active and retiring profiles together are limited to 16.
+closure. On Windows, active and retiring profiles together are limited to 32.
 `poll` and window creation reclaim completed profiles; context destruction
 performs a bounded STA drain of pending completions and browser-resource release
 before deleting private profile directories. The deadline is 35 seconds for the

@@ -201,8 +201,19 @@ int main(int argc, char **argv) {
         timed.initialized(window); timed.navigation_finished(window, op, true, "about:blank"); timed.script_finished(window, op, "j:1");
         timed.poll(window->id, &out); check(out.number == 0, "late timeout callbacks inert");
     }
-    { Context bounded; for (unsigned i = 0; i < NILWV_MAX_WINDOWS; ++i) add(bounded); auto excess = std::make_shared<Window>();
-      check(!bounded.add_window(excess, &out) && out.code == NILWV_E_LIMIT, "window bound"); }
+    {
+        static_assert(NILWV_MAX_WINDOWS == 32);
+        Context bounded;
+        auto first = add(bounded);
+        for (unsigned i = 1; i < NILWV_MAX_WINDOWS; ++i) add(bounded);
+        auto excess = std::make_shared<Window>();
+        check(!bounded.add_window(excess, &out) && out.code == NILWV_E_LIMIT && !excess->id && !bounded.fatal(),
+              "33rd window refused without allocation or context failure");
+        check(bounded.close(first->id, &out) == first && !bounded.live(first), "close at capacity");
+        check(bounded.add_window(excess, &out) && excess->id != first->id && bounded.live(excess),
+              "slot immediately reusable with a fresh handle");
+        check(!bounded.window(first->id, &out, false) && out.code == NILWV_E_HANDLE, "old window stays closed");
+    }
     { Context bounded; auto window = add(bounded); for (unsigned i = 0; i < NILWV_MAX_EVENTS; ++i) bounded.message(window, "0");
       check(!bounded.fatal(), "event count boundary"); const auto retained = event(bounded, window->id); (void)retained;
       bounded.message(window, "1"); check(!bounded.begin(&out) && out.code == NILWV_E_QUEUE_OVERFLOW, "retained event counts against bound");

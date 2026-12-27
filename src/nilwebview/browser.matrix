@@ -1,0 +1,112 @@
+@pragma once
+book nilwebview
+
+read nil.std.core.option
+read nil.std.core.result
+read nilwebview.types
+
+note intrinsic "webview.v1.browser"
+wv-browser receives handle as number, command as number returns Result of text, text
+
+public BrowserEventKind begin choice
+    when Started
+    when Redirected
+    when Committed
+    when Finished
+    when Failed
+    when URIChanged
+end choice
+
+!!! The URI is a copy of the main view's display state at notification time.
+!!! It is not the identity or origin of a page message.
+public BrowserEvent begin record
+    field kind as BrowserEventKind
+    field uri as text
+end record
+public PendingBrowserEvent means nil.std.core.Option of BrowserEvent
+
+wv-browser-action receives surface as Window, command as number returns Result of boolean, text begin paragraph
+    consider wv-browser with surface.handle, command
+        when Result.Error holding failure then give Result.Error holding failure
+        when Result.Ok holding status then begin block
+            when status equals "1" then give Result.Ok holding yes end when
+            give Result.Error holding "Invalid WebView browser action status"
+        end block
+    end consider
+end paragraph
+
+!!! Opt one ready, idle mounted view into engine navigation until close.
+public enable-browser receives surface as Window returns Result of boolean, text begin paragraph
+    give wv-browser-action with surface, 1
+end paragraph
+
+public browser-back receives surface as Window returns Result of boolean, text begin paragraph
+    give wv-browser-action with surface, 2
+end paragraph
+
+public browser-forward receives surface as Window returns Result of boolean, text begin paragraph
+    give wv-browser-action with surface, 3
+end paragraph
+
+public browser-reload receives surface as Window returns Result of boolean, text begin paragraph
+    give wv-browser-action with surface, 4
+end paragraph
+
+public browser-stop receives surface as Window returns Result of boolean, text begin paragraph
+    give wv-browser-action with surface, 5
+end paragraph
+
+wv-browser-query receives surface as Window, command as number returns Result of boolean, text begin paragraph
+    consider wv-browser with surface.handle, command
+        when Result.Error holding failure then give Result.Error holding failure
+        when Result.Ok holding status then begin block
+            when status equals "0" then give Result.Ok holding no end when
+            when status equals "1" then give Result.Ok holding yes end when
+            give Result.Error holding "Invalid WebView browser history status"
+        end block
+    end consider
+end paragraph
+
+public browser-can-back receives surface as Window returns Result of boolean, text begin paragraph
+    give wv-browser-query with surface, 6
+end paragraph
+
+public browser-can-forward receives surface as Window returns Result of boolean, text begin paragraph
+    give wv-browser-query with surface, 7
+end paragraph
+
+public browser-uri receives surface as Window returns Result of text, text begin paragraph
+    give wv-browser with surface.handle, 9
+end paragraph
+
+wv-browser-kind receives code as text returns Result of BrowserEventKind, text begin paragraph
+    when code equals "1" then give Result.Ok holding BrowserEventKind.Started end when
+    when code equals "2" then give Result.Ok holding BrowserEventKind.Redirected end when
+    when code equals "3" then give Result.Ok holding BrowserEventKind.Committed end when
+    when code equals "4" then give Result.Ok holding BrowserEventKind.Finished end when
+    when code equals "5" then give Result.Ok holding BrowserEventKind.Failed end when
+    when code equals "6" then give Result.Ok holding BrowserEventKind.URIChanged end when
+    give Result.Error holding "Invalid WebView browser event kind"
+end paragraph
+
+!!! Drain one notification without blocking. Keep calling poll-event to pump
+!!! the native window and receive the standard operation completions.
+public poll-browser-event receives surface as Window returns Result of PendingBrowserEvent, text begin paragraph
+    consider wv-browser with surface.handle, 8
+        when Result.Error holding failure then give Result.Error holding failure
+        when Result.Ok holding packet then begin block
+            value size is the length of packet
+            when size equals 0 then give Result.Ok holding Option.None end when
+            when size equals 1 then give Result.Error holding "Missing WebView browser event URI" end when
+            value code is packet.substr with start being 0, length being 1
+            consider wv-browser-kind with code
+                when Result.Error holding failure then give Result.Error holding failure
+                when Result.Ok holding kind then begin block
+                    value address is packet.substr with start being 1, length being (size minus 1)
+                    value notice is build nilwebview.BrowserEvent with kind being kind, uri being address
+                    give Result.Ok holding (Option.Some holding notice)
+                end block
+            end consider
+        end block
+    end consider
+end paragraph
