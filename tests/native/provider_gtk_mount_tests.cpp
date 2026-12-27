@@ -6,8 +6,10 @@
 #include <dlfcn.h>
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace {
 void check(bool ok, const char *step) {
@@ -25,15 +27,53 @@ void wait_for(Predicate done, const char *step) {
         g_usleep(1000);
     }
 }
+// Check the real GTK child inventory during initialization. Keep all views
+// hidden, using only the provider's initial blank document.
+void capacity(const nilwv_api_v1 *api, nilwv_context_v1 *context) {
+    static_assert(NILWV_MAX_WINDOWS == 32);
+    nilwv_result_v1 result{sizeof(nilwv_result_v1), 0, 0, {}};
+    std::array<GtkWidget *, NILWV_MAX_WINDOWS + 1> slots{};
+    auto *host = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_object_ref_sink(host);
+    for (auto &slot : slots) {
+        slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_box_append(GTK_BOX(host), slot);
+    }
+    int64_t first = 0;
+    for (unsigned i = 0; i < NILWV_MAX_WINDOWS; ++i) {
+        nilwebview_provider_v1_mount_gtk4(context, slots[i], &result);
+        check(!result.code && result.number > 0 && WEBKIT_IS_WEB_VIEW(gtk_widget_get_first_child(slots[i])),
+              "mount blank WebKit child up to capacity");
+        if (!i) first = result.number;
+    }
+    nilwebview_provider_v1_mount_gtk4(context, slots.back(), &result);
+    check(result.code == NILWV_E_LIMIT && !result.number && !gtk_widget_get_first_child(slots.back()),
+          "33rd mount leaves its slot empty");
+    api->close(context, first, &result);
+    check(!result.code && !gtk_widget_get_first_child(slots.front()), "release first slot at capacity");
+    nilwebview_provider_v1_mount_gtk4(context, slots.back(), &result);
+    check(!result.code && result.number > 0 && result.number != first &&
+          WEBKIT_IS_WEB_VIEW(gtk_widget_get_first_child(slots.back())), "reuse capacity with a fresh handle");
+    api->show(context, first, &result);
+    check(result.code == NILWV_E_HANDLE, "old handle stays retired");
+    api->context_destroy(context);
+    for (auto *slot : slots) check(!gtk_widget_get_first_child(slot), "destroy empties every slot");
+    g_object_unref(host);
+}
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
     auto *api = nilwebview_provider_v1_get_api(NILWV_ABI_V1, sizeof(nilwv_api_v1));
     check(api && api->size == sizeof(nilwv_api_v1), "base ABI");
     nilwv_context_v1 *context = nullptr;
     nilwv_result_v1 result{sizeof(nilwv_result_v1), 0, 0, {}};
     api->context_create(&context, &result);
     check(!result.code && context, "desktop context");
+    if (argc == 2 && std::strcmp(argv[1], "--capacity") == 0) {
+        capacity(api, context);
+        return EXIT_SUCCESS;
+    }
+    check(argc == 1, "unexpected argument");
 
     auto *host = GTK_WINDOW(gtk_window_new());
     auto *slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);

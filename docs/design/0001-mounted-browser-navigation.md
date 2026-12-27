@@ -73,3 +73,26 @@ slot and checks whether the native toolkit transferred focus. The host calls
 permission or mode change for the toolbar. This requires an updated Linux UI
 runtime but keeps the v1 ABI intact. Use the [installed keyboard test](../platform-support.md#testing-mounted-navigation)
 to verify both input values through the strict interpreter and native executable.
+
+## Capacity for tabs and host documents
+
+The original 16-window budget included each tab, toolbar and hidden document.
+Raise `NILWV_MAX_WINDOWS` to 32 in the shared provider and framework headers.
+The shared context enforces one budget for mounted and standalone views
+before allocating native children. GTK tracks that many views, and Windows
+counts active and retiring profiles together until cleanup finishes.
+
+This changes no v1 field or function signature. A host or provider built
+with the earlier limit can still refuse view 17. Rebuild both to use all 32.
+Additional documents can increase browser memory use. Event, snapshot and
+text limits stay unchanged.
+
+Run `webview.shared` to verify refusal without context failure, release,
+reuse and stale handles. The [private display tests](../platform-support.md#testing-mounted-navigation)
+include `webview.gtk-capacity` for the real WebKit child inventory and
+teardown while the views are still initializing.
+
+Run the same sequence through a packaged SDK and the real GTK provider with
+`python3 tests/test_mounted_capacity.py --sdk "$NIL_SDK" --provider "$PROVIDER"`.
+The Ny consumer repeats the limit, refusal and reuse checks in the strict
+interpreter and a native executable under private displays.

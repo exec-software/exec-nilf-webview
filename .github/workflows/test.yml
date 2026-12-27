@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NIL_FRAMEWORK_REVISION: e7bc2a00e6854084b7b5084e29fa50456cbe8977
+  NIL_FRAMEWORK_REVISION: 70c72d92ea6f3c182889e5b6a8d51e4f74bc3168
   PYTHONDONTWRITEBYTECODE: '1'
   PYTHONUTF8: '1'
   HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -49,7 +49,7 @@ jobs:
       - name: Check out pinned public framework
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: exec-software/exec-nil-framework
+          repository: exec-software/exec-nilf
           ref: ${{ env.NIL_FRAMEWORK_REVISION }}
           path: framework
           persist-credentials: false

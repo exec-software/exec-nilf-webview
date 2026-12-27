@@ -414,7 +414,12 @@ opaque origins remain unavailable. Current-document URLs and page-supplied
 claims are never substituted for native sender metadata. If an operation needs
 origin or main-frame proof, require that proof on the individual event.
 
-Per-field text is limited to 1 MiB. There are at most 16 windows per context.
+Per-field text is limited to 1 MiB. A context supports up to **32 live views**
+across standalone windows and mounted children. Hidden and initializing views
+count. Creation at capacity returns a checked error (`NILWV_E_LIMIT` in the
+provider) and leaves the requested slot empty. Close a view before retrying.
+An older runtime or provider can still enforce the previous limit of 16.
+
 Provider queues allow 256 events and 8 MiB including retained snapshots and
 metadata; framework snapshot copies have their own bounded storage. Retaining
 arbitrary copied Matrix events is application memory, outside the provider queue.
@@ -423,7 +428,7 @@ Browser subprocess memory and page execution are not bounded by these limits.
 The native library remains loaded for the process lifetime, including after
 context destruction. Context/profile resources are isolated from personal
 browser profiles; browser subprocesses can finish asynchronously after window
-closure. On Windows, active and retiring profiles together are limited to 16.
+closure. On Windows, active and retiring profiles together are limited to 32.
 `poll` and window creation reclaim completed profiles; context destruction
 performs a bounded STA drain of pending completions and browser-resource release
 before deleting private profile directories. The deadline is 35 seconds for the

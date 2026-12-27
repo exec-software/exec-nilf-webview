@@ -76,7 +76,8 @@ tools and standard library separately. Close the native window to exit.
 
 For an application that uses Git dependencies, choose a NIL SDK with both
 [source package support](https://github.com/exec-software/exec-nil-framework/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
-and the `webview.v1` bridge. The provider test pin predates source packages.
+and the `webview.v1` bridge. The matching runtime and provider support
+[32 live views per context](docs/api.md), including mounted children.
 
 Add the following dependency to the project object in `nil.project.nildata`.
 If the array already exists, add just the item.

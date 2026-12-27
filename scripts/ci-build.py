@@ -17,14 +17,15 @@ from process_support import require, run
 
 REPO = Path(__file__).resolve().parents[1]
 FRAMEWORK_TESTS = {
-    'nil.webview-runtime': '57 WebView runtime checks passed',
-    'nil.webview-intrinsic-contract': 'WebView intrinsic ABI: 28 checks passed',
-    'nil.ui-intrinsic-contract': 'UI intrinsic ABI: 40 checks passed',
+    # Linux exercises the browser extension. Other hosts check its refusal.
+    'nil.webview-runtime': ('133' if platform.system() == 'Linux' else '64') + ' WebView runtime checks passed',
+    'nil.webview-intrinsic-contract': 'WebView intrinsic ABI: 41 checks passed',
+    'nil.ui-intrinsic-contract': 'UI intrinsic ABI: 46 checks passed',
     'nil.formatted-text-contract': '216 formatted-text rejection checks passed',
     'nil.markup-contract': '392 markup contract checks passed',
 }
 PROVIDER_TESTS = {
-    'webview.shared': '243 WebView shared checks passed',
+    'webview.shared': '262 WebView shared checks passed',
     'webview.script-transport': '36 WebView script checks passed',
 }
 
@@ -152,7 +153,7 @@ def main() -> int:
             command('provider-configure', ['cmake', '-S', REPO, '-B', provider_build, *flags, *provider], 240)
         elif args.phase == 'framework-build':
             command('framework-build', ['cmake', '--build', framework_build, '--config', 'Release', '--parallel', '2',
-                    '--target', 'nilcompiler', 'nilinterpreter', 'nil_webview_runtime_tests'], 2300)
+                    '--target', 'nilcompiler', 'nilinterpreter', 'nilassembler', 'nil_webview_runtime_tests'], 2300)
         elif args.phase == 'provider-build':
             command('provider-build', ['cmake', '--build', provider_build, '--config', 'Release', '--parallel', '2',
                     '--target', 'nilwebview', 'nilwebview_shared_tests'], 420)
