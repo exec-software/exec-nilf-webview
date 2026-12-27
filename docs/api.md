@@ -197,6 +197,14 @@ The host owns the top-level window. The Linux provider returns
 that requires a standalone window, including window controls, modal
 configuration, file dialogs, screenshots and isolated previews.
 
+On a framework with mounted keyboard focus, call `focus-widget(slot)` on
+the dedicated, visible row or column. In Ny use
+`nil::std::ui::focus_widget(slot)`. Check that the request succeeded before
+selecting text in the child document. A DOM selection alone does not tell GTK
+where to send the next keystroke. Use `widget-focused(slot)` to query focus
+within the child. This works independently of browser navigation mode, so a
+trusted toolbar can retain the default embedded policy.
+
 ## Mounted browser navigation
 
 Use the [default policy](#navigation-policy) when the application must

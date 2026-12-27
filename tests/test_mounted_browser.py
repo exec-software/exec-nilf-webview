@@ -55,7 +55,8 @@ def fixture():
             thread.join(timeout=3)
 
 
-def check(route, command, provider, work):
+def run_isolated(route, command, work, marker):
+    """Start an authenticated Xvfb and private bus without inheriting desktop settings."""
     home = work / route
     home.mkdir(mode=0o700)
     env = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH") if k in os.environ}
@@ -63,10 +64,10 @@ def check(route, command, provider, work):
                XDG_CACHE_HOME=str(home / "cache"), XDG_CONFIG_HOME=str(home / "config"),
                XDG_DATA_HOME=str(home / "data"), GTK_A11Y="none", GIO_USE_VFS="local",
                GDK_BACKEND="x11", GSK_RENDERER="cairo", LIBGL_ALWAYS_SOFTWARE="1")
-    with fixture() as (origin, hits), tempfile.TemporaryFile(dir=home) as log:
+    with tempfile.TemporaryFile(dir=home) as log:
         process = subprocess.Popen(
             ["xvfb-run", "-a", "-s", "-screen 0 1024x768x24 -nolisten tcp",
-             "dbus-run-session", "--", *command, provider, origin],
+             "dbus-run-session", "--", *command],
             cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
             start_new_session=True)
         try:
@@ -77,15 +78,20 @@ def check(route, command, provider, work):
             raise
         log.seek(0)
         output = log.read().decode(errors="replace")
-        if process.returncode or "webview-mounted-ny-ok" not in output.splitlines():
-            raise RuntimeError(f"{route} exited {process.returncode}, requests {hits}\n{output[-3500:]}")
+        if process.returncode or marker not in output.splitlines():
+            raise RuntimeError(f"{route} exited {process.returncode}\n{output[-3500:]}")
+
+
+def check(route, command, provider, work):
+    with fixture() as (origin, hits):
+        run_isolated(route, [*command, provider, origin], work, "webview-mounted-ny-ok")
         if not hits["/jump"] or not hits["/landing"] or hits["/article"] < 2:
             raise AssertionError(f"{route} missing redirect, link or reload request: {hits}")
         print(f"{route} passed mounted redirect, link, history, reload and close ({dict(hits)})")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def run_consumer(name, check_route, description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--sdk", required=True, type=Path, help="SDK root or matching CMake bin directory")
     parser.add_argument("--stdlib", type=Path, help="Alternate NIL standard-library search root")
     parser.add_argument("--provider", required=True, type=Path, help="Built WebKitGTK provider")
@@ -96,14 +102,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mounted-ny-") as tmp:
         work = Path(tmp)
         for route, flag in (("vm", "--no-bundle"), ("native", "--native")):
-            program = work / ("browser.nil" if route == "vm" else "browser")
+            program = work / (name + ".nil" if route == "vm" else name)
             subprocess.run([sdk / "nilcompiler", "--quiet", flag, "--sdk-path", stdlib,
-                            "-I", ROOT / "src", "-o", program, ROOT / "tests/ny/mounted_browser.ny"],
+                            "-I", ROOT / "src", "-o", program, ROOT / "tests/ny" / (name + ".ny")],
                            cwd=work, check=True, timeout=90)
             command = ([sdk / "nilinterpreter", "--no-ai", "--strict-bounds", program, "--"]
                        if route == "vm" else [program])
-            check(route, command, provider, work)
+            check_route(route, command, provider, work)
 
 
 if __name__ == "__main__":
-    main()
+    run_consumer("mounted_browser", check, __doc__)

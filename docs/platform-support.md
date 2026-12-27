@@ -136,6 +136,21 @@ The [Matrix](../tests/matrix/browser_navigation.matrix) and
 [Ny](../tests/ny/browser_navigation.ny) consumers separately check the typed
 API with the framework's synthetic and legacy providers.
 
+To exercise the installed SDK with the real provider, set `NIL_SDK` to an
+LLVM-enabled development SDK and `NILWEBVIEW_PROVIDER` to the absolute path
+of its matching WebKitGTK provider. Run from the project root with Xvfb,
+D-Bus and xdotool installed.
+
+```sh
+python3 -B tests/test_mounted_browser.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
+python3 -B tests/test_mounted_focus.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
+```
+
+The [focus consumer](../tests/ny/mounted_focus.ny) requires the Linux UI
+runtime with mounted focus support. The keyboard test runs on a private X
+display. It checks that the page receives the first letter, then the trusted
+address input receives the next letter while the page retains its old value.
+
 ## Qualification expectations
 
 A browser qualification run must use the actual provider and compatible

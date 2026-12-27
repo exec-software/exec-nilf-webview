@@ -63,3 +63,13 @@ the same Ny consumer through the strict interpreter and a native executable.
 ```sh
 python3 -B tests/test_mounted_browser.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
 ```
+
+## Keyboard focus and address editing
+
+Selecting an address in the DOM can leave native keyboard focus in the page.
+Keep that responsibility with the host UI. The framework knows the dedicated
+slot and checks whether the native toolkit transferred focus. The host calls
+`focus-widget(slot)` before selecting the trusted input, with no browser
+permission or mode change for the toolbar. This requires an updated Linux UI
+runtime but keeps the v1 ABI intact. Use the [installed keyboard test](../platform-support.md#testing-mounted-navigation)
+to verify both input values through the strict interpreter and native executable.
