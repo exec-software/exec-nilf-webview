@@ -49,7 +49,7 @@ jobs:
       - name: Check out pinned public framework
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: exec-software/exec-nil-framework
+          repository: exec-software/exec-nilf
           ref: ${{ env.NIL_FRAMEWORK_REVISION }}
           path: framework
           persist-credentials: false

@@ -1,6 +1,6 @@
 # nil-webview
 
-Open a desktop browser window from [Matrix](https://github.com/exec-software/exec-nil-framework),
+Open a desktop browser window from [Matrix](https://github.com/exec-software/exec-nilf),
 load a page or inline HTML, and exchange JSON messages with JavaScript.
 The Matrix application controls navigation and window lifetime. A native
 provider connects it to the browser engine on each operating system.
@@ -74,7 +74,7 @@ tools and standard library separately. Close the native window to exit.
 ## Use the Matrix source package
 
 For an application that uses Git dependencies, choose a NIL SDK with both
-[source package support](https://github.com/exec-software/exec-nil-framework/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
+[source package support](https://github.com/exec-software/exec-nilf/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
 and the `webview.v1` bridge. The provider test pin predates source packages.
 
 Add the following dependency to the project object in `nil.project.nildata`.
@@ -84,7 +84,7 @@ If the array already exists, add just the item.
   dependencies is an array
     item is an object
       name is "nilwebview"
-      git is "https://github.com/exec-software/exec-nil-framework-webview.git"
+      git is "https://github.com/exec-software/exec-nilf-webview.git"
       commit is "5d2c8d32c11f615da50cf52437e09d7ea35f9089"
     end object
   end array
@@ -215,3 +215,7 @@ Original project materials use the [MIT license](LICENSE). Browser engines,
 loaders, and SDKs retain their own licenses and distribution terms.
 
 [Contributing](CONTRIBUTING.md) · [Contributors](contributors.md) · [Security](SECURITY.md)
+
+## Source package
+
+[Package NIL WebView with Djinn](docs/djinn.md).

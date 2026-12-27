@@ -1,0 +1,38 @@
+nildata 1
+object
+  schema is "djinn.project.v1"
+  name is "nilf-webview"
+  version is "v1-rc.1"
+  build is an object
+    driver is "project"
+    versionFile is "version"
+    licenseFile is "LICENSE"
+    packageFiles is an array
+      item is "CMakeLists.txt"
+      item is "framework-revision.txt"
+      item is "nil.package.nildata"
+      item is "native"
+      item is "src"
+      item is "third_party"
+      item is "scripts"
+      item is "tests"
+      item is "examples"
+    end array
+    command is an array
+      item is "cmake"
+      item is "--build"
+      item is "build"
+      item is "--config"
+      item is "Release"
+    end array
+    test is an array
+      item is "ctest"
+      item is "--test-dir"
+      item is "build"
+      item is "-C"
+      item is "Release"
+      item is "--output-on-failure"
+      item is "--no-tests=error"
+    end array
+  end object
+end object

@@ -11,8 +11,8 @@ qualification result or an installed-SDK compatibility guarantee.
 | macOS Intel | AppKit + WKWebView | Native frame URL, security origin when available, and frame identity | `webview-macos-x86_64` |
 | macOS Apple Silicon | AppKit + WKWebView | Same API profile as Intel, tested independently | `webview-macos-arm64` |
 
-See the [current platform runs](https://github.com/exec-software/exec-nil-framework-webview/actions/workflows/test.yml)
-and the [initial qualification PR](https://github.com/exec-software/exec-nil-framework-webview/pull/1).
+See the [current platform runs](https://github.com/exec-software/exec-nilf-webview/actions/workflows/test.yml)
+and the [initial qualification PR](https://github.com/exec-software/exec-nilf-webview/pull/1).
 A run is qualified only when its required jobs pass. Cancelled builds, missing
 desktops, partial route results and retained private profiles are failures or
 incomplete evidence, not platform passes.

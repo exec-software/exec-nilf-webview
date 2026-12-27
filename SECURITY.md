@@ -1,6 +1,6 @@
 # Reporting security issues
 
-Use [private vulnerability reporting](https://github.com/exec-software/exec-nil-framework-webview/security/advisories/new)
+Use [private vulnerability reporting](https://github.com/exec-software/exec-nilf-webview/security/advisories/new)
 when it is available. Otherwise, open a minimal issue requesting a private
 reporting channel without including exploit details, credentials or private
 data. Ordinary bugs can be reported publicly. There is no guaranteed
