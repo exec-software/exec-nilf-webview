@@ -210,6 +210,12 @@ predates them. The [WebView browser revision](https://github.com/exec-software/e
 includes the mount and browser modules and the matching 32-view provider.
 The standard window API remains available on all supported desktops.
 
+For sites that need to keep data across restarts, a matching development SDK
+and provider support [persistent website profiles](docs/api.md#persistent-website-profiles-on-linux).
+Import `nilwebview.profile` and call `mount-profile-view` with the slot and a
+private storage directory. Ordinary mounts stay temporary. The framework
+pinned by this repository predates the optional profile mount.
+
 For a browser tab, also import `nilwebview.browser`. After the mounted view
 reports `Ready`, call `enable-browser` while it is idle. WebKit follows HTTP(S)
 links and redirects, preserves form submissions and maintains back/forward

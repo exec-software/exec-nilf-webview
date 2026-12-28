@@ -139,15 +139,15 @@ job does not demonstrate an available window server or functioning browser.
 ## Testing mounted navigation
 
 Install the Linux development packages above plus libsoup 3 development
-files (`libsoup-3.0-dev` on Ubuntu), Xvfb and a session bus. From the
-repository root, run the three optional native GTK tests on a private display
+files (`libsoup-3.0-dev` on Ubuntu), Python 3, Xvfb and a session bus. From the
+repository root, run the four optional native GTK tests on a private display
 with the WebKit sandbox enabled.
 
 ```sh
 cmake -S . -B build/gtk -DCMAKE_BUILD_TYPE=Release -DNILWEBVIEW_TEST_GTK_MOUNT=ON
 cmake --build build/gtk --parallel 2
 GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a -s "-screen 0 1200x900x24 -nolisten tcp" \
-  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser|capacity)$' --output-on-failure --no-tests=error
+  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser|capacity|profile)$' --output-on-failure --no-tests=error
 ```
 
 `webview.gtk-mount` checks the native child lifecycle.
@@ -158,8 +158,14 @@ using only blank documents and checks teardown during initialization.
 synthetic documents on a temporary loopback port. It checks default link
 refusal before dispatch, opt-in redirects and links, the original POST body,
 child frames, popup refusal, history, reload, stop, fragment and same-document
-updates, operation completions, queue overflow and invalid handles. Each test
-has a 45-second timeout. These native tests exercise WebKitGTK directly.
+updates, operation completions, queue overflow and invalid handles. These
+three tests each have a 45-second timeout.
+
+[`webview.gtk-profile`](../tests/native/gtk_profile.py) starts three processes
+against one local origin under a disposable home. It checks persistent and
+session-only cookies, local storage, profile isolation, ordinary mounts,
+invalid directories and writer exclusion. It has a 100-second timeout.
+All four native tests exercise WebKitGTK directly.
 The [Matrix](../tests/matrix/browser_navigation.matrix) and
 [Ny](../tests/ny/browser_navigation.ny) consumers separately check the typed
 API with the framework's synthetic and legacy providers.
