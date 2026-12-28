@@ -6,4 +6,9 @@ The first source candidate is `v1-rc.1`.
 - Verify that the archive contains the Matrix browser interface, native provider sources and dependency notices.
 - Configure CMake and install the provider dependencies for the target desktop before building.
 
+The [Linux profile extension](design/0004-mounted-website-profile.md) adds
+opt-in persistence for mounted websites. Qualify the matching framework
+intrinsic and both language routes before updating the pinned SDK.
+The ordinary mount remains available on the existing pin.
+
 Advance the package version only after recording the results in the release review.

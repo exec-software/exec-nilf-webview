@@ -20,6 +20,7 @@
 #include "nilwebview/graphics_v1.h"
 #include "nilwebview/gtk4_v1.h"
 #include "nilwebview/browser_v1.h"
+#include "website_profile_linux.hpp"
 #include <gtk/gtk.h>
 #if defined(GDK_WINDOWING_X11) && defined(NILWV_HAVE_X11)
 #include <X11/Xatom.h>
@@ -313,6 +314,7 @@ struct LinuxWindow final : nilwebview::Window {
 
 struct LinuxContext final : Context {
     WebKitNetworkSession *network = nullptr;
+    WebsiteProfile profile;
     std::array<std::weak_ptr<LinuxWindow>, NILWV_MAX_WINDOWS> native_windows;
     std::shared_ptr<DesktopTray> tray;
     std::int64_t tray_window = 0;
@@ -916,7 +918,8 @@ void NILWV_CALL context_destroy(nilwv_context_v1 *context) noexcept {
 // A logical window is either a standalone shell or the sole WebKit child of
 // an existing host slot. Both share the same context, queue and policy.
 void create_view(nilwv_context_v1 *context, const nilwv_text_v1 *title, std::int64_t width,
-                 std::int64_t height, void *parent_box, nilwv_result_v1 *out) noexcept {
+                 std::int64_t height, void *parent_box, nilwv_result_v1 *out,
+                 const nilwv_text_v1 *directory = nullptr) noexcept {
     invoke(context ? context->state : nullptr, out, [&](LinuxContext &state) {
         std::string copied_title;
         if (title) {
@@ -937,6 +940,15 @@ void create_view(nilwv_context_v1 *context, const nilwv_text_v1 *title, std::int
         auto window = std::make_shared<LinuxWindow>();
         window->context = context->state;
         if (!state.add_window(window, out)) return;
+        auto *network = state.network;
+        if (directory) {
+            network = state.profile.get(state, *directory, out, G_CALLBACK(cancel_download));
+            if (!network) {
+                nilwv_result_v1 ignored{sizeof(nilwv_result_v1), 0, 0, {}};
+                state.close(window->id, &ignored);
+                return;
+            }
+        }
         state.window_created = true;
         try {
             state.remember(window);
@@ -958,7 +970,7 @@ void create_view(nilwv_context_v1 *context, const nilwv_text_v1 *title, std::int
             webkit_user_content_manager_add_script(window->manager, script);
             webkit_user_script_unref(script);
             const auto settings = software_graphics_settings(state.disable_acceleration);
-            window->view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", state.network,
+            window->view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", network,
                 "user-content-manager", window->manager, "settings", settings.get(), nullptr));
             if (!window->view) throw std::runtime_error("WebKit view creation failed");
             g_object_ref_sink(window->view);
@@ -1501,6 +1513,12 @@ nilwebview_provider_v1_get_api(std::uint32_t version, std::uint32_t minimum_size
 extern "C" NILWV_EXPORT void NILWV_CALL
 nilwebview_provider_v1_mount_gtk4(nilwv_context_v1 *context, void *parent_box, nilwv_result_v1 *out) {
     create_view(context, nullptr, 0, 0, parent_box, out);
+}
+
+extern "C" NILWV_EXPORT void NILWV_CALL
+nilwebview_provider_v1_mount_profile_gtk4(nilwv_context_v1 *context, void *parent_box,
+                                         nilwv_text_v1 directory, nilwv_result_v1 *out) {
+    create_view(context, nullptr, 0, 0, parent_box, out, &directory);
 }
 
 extern "C" NILWV_EXPORT void NILWV_CALL

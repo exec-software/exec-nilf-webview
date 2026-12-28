@@ -205,6 +205,43 @@ where to send the next keystroke. Use `widget-focused(slot)` to query focus
 within the child. This works independently of browser navigation mode, so a
 trusted toolbar can retain the default embedded policy.
 
+## Persistent website profiles on Linux
+
+Import `nilwebview.profile` and call `mount-profile-view(parent, directory)`
+(`mount_profile_view` in Ny) to give an individual website view persistent
+storage. The caller chooses an existing, private directory owned by the
+current user, mode 0700. Pass a normalized absolute path without trailing
+slashes or dot components. Keep the parent tree trusted and the directory
+reserved for WebKit. Never use a path supplied by a website or import a
+profile path from a shared session file.
+
+The [ordinary mount rules](#optional-linux-child-view) apply, including
+`Ready`, show, event handling and close. Profile selection and
+[browser navigation](#mounted-browser-navigation) are independent.
+Ordinary mounts and standalone views keep their temporary session,
+even after a profile is active. Keep trusted host controls in ordinary
+mounts. The profile extension grants no new permissions.
+
+One provider context can bind one profile. Every mount using that directory
+shares its WebKit network session, including after the last view closes.
+The provider holds an advisory directory lock until context teardown.
+Changing profile requires a fresh context. The host must coordinate any
+profile management or clearing with the complete lifetime of its users.
+
+The provider creates private `data/` and `cache/` directories and directs
+WebKit to store persistent cookies in `data/cookies.sqlite`. Session cookies
+expire at session teardown. Website data can contain sensitive information.
+The provider does not encrypt it. WebKit persistent HTTP credential storage
+is disabled. Site policy, expiry and disk errors can prevent sign-in from
+surviving a restart.
+
+This optional module needs the `webview.v1.mount_profile` intrinsic and
+[GTK4 extension](../native/include/nilwebview/gtk4_v1.h). The project's
+baseline SDK predates this intrinsic. An unavailable extension, invalid
+directory or competing writer returns an error without an ordinary mount.
+See the [design decision](design/0004-mounted-website-profile.md) and
+[restart checks](platform-support.md#testing-mounted-navigation).
+
 ## Mounted browser navigation
 
 Use the [default policy](#navigation-policy) when the application must
