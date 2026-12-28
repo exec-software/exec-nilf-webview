@@ -147,7 +147,7 @@ with the WebKit sandbox enabled.
 cmake -S . -B build/gtk -DCMAKE_BUILD_TYPE=Release -DNILWEBVIEW_TEST_GTK_MOUNT=ON
 cmake --build build/gtk --parallel 2
 GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a -s "-screen 0 1200x900x24 -nolisten tcp" \
-  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser|capacity|profile)$' --output-on-failure --no-tests=error
+  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser|capacity|profile|downloads)$' --output-on-failure --no-tests=error
 ```
 
 `webview.gtk-mount` checks the native child lifecycle.
@@ -166,7 +166,12 @@ against one local origin under a disposable home. It checks persistent and
 session-only cookies, local storage, profile isolation, ordinary mounts,
 invalid directories, replacement at the same path, writer exclusion and
 reopening after context teardown in the same process. It has a 100-second timeout.
-All four native tests exercise WebKitGTK directly.
+[`webview.gtk-downloads`](../tests/test_provider_downloads.py) checks default
+refusal, the original redirect and POST, same-profile isolation, explicit
+destination decisions, empty and interrupted transfers, no overwrite,
+symbolic links, cancellation and cleanup on close. It uses its own Xvfb
+display and has a 60-second timeout. All five provider tests exercise
+WebKitGTK directly.
 The [Matrix](../tests/matrix/browser_navigation.matrix) and
 [Ny](../tests/ny/browser_navigation.ny) consumers separately check the typed
 API with the framework's synthetic and legacy providers.

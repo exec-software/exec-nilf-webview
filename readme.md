@@ -228,6 +228,11 @@ This [optional API](docs/api.md#mounted-browser-navigation) needs the
 [GTK tests](docs/platform-support.md#testing-mounted-navigation) exercise
 both navigation policies against a local site.
 
+For [approved downloads](docs/api.md#approved-downloads-on-linux), read
+`nilwebview.download` with a matching SDK and call `enable-downloads` after
+`enable-browser`. Poll requests separately and use a trusted file chooser
+to approve a new destination. Other views keep downloads disabled.
+
 ## Test coverage and license
 
 CTest checks shared provider logic and the JavaScript transport. The
