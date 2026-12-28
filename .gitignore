@@ -11,3 +11,6 @@
 *.exe
 __pycache__/
 *.pyc
+
+# Local Djinn packages and build outputs
+/.execute/djinn-void/

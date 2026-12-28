@@ -46,6 +46,14 @@ jobs:
         with:
           path: webview
           persist-credentials: false
+      - name: Verify the Djinn source archive and its reproducibility
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        working-directory: webview
+        run: |
+          sh scripts/djinn.sh setup
+          sh scripts/djinn.sh check
+          python3 -B tests/test_djinn_package.py
       - name: Check out pinned public framework
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

@@ -233,3 +233,11 @@ Original project materials use the [MIT license](LICENSE). Browser engines,
 loaders, and SDKs retain their own licenses and distribution terms.
 
 [Contributing](CONTRIBUTING.md) · [Contributors](contributors.md) · [Security](SECURITY.md)
+
+## Build and package with Djinn
+
+On x86-64 Linux, [Djinn](docs/djinn.md) drives the configured CMake build,
+runs CTest and produces a local source archive. It includes the native
+providers, Matrix modules, tests, example and dependency notices. Applications
+can still use the [locked Git dependency](#use-the-matrix-source-package)
+above.
