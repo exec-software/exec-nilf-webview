@@ -1,0 +1,18 @@
+@pragma once
+!!! Copyright (C) 2026 Execute Software. SPDX-License-Identifier: MIT
+book nilwebview
+read nil.std.core.result
+read nilwebview.types
+read nil.std.ui.types
+
+note intrinsic "webview.v1.mount_profile"
+wv-mount-profile receives parent as number, directory as text returns Result of number, text
+
+!!! Mount website content in a private, host-selected profile. The ordinary
+!!! mount-view continues to use the context's temporary network session.
+public mount-profile-view receives parent as nil.std.ui.Widget, directory as text returns Result of nilwebview.Window, text begin paragraph
+    consider wv-mount-profile with parent.handle, directory
+        when Result.Error holding failure then give Result.Error holding failure
+        when Result.Ok holding handle then give Result.Ok holding (build nilwebview.Window with handle being handle)
+    end consider
+end paragraph
