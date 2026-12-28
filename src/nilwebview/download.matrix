@@ -1,0 +1,27 @@
+@pragma once
+!!! Copyright (C) 2026 Execute Software. SPDX-License-Identifier: MIT
+book nilwebview
+read nil.std.core.result
+read nilwebview.types
+
+note intrinsic "webview.v1.download"
+wv-download receives handle as number, command as number, transfer as number, path as text returns Result of text, text
+
+!!! Opt in only after enabling browser navigation. Keep pumping poll-event.
+public enable-downloads receives surface as Window returns Result of text, text begin paragraph
+    give wv-download with surface.handle, 1, 0, ""
+end paragraph
+
+!!! One JSON event per call, or empty text when drained.
+public poll-download receives surface as Window returns Result of text, text begin paragraph
+    give wv-download with surface.handle, 2, 0, ""
+end paragraph
+
+!!! The host selects an absolute destination. Never trust a suggested name as a path.
+public accept-download receives surface as Window, transfer as number, destination as text returns Result of text, text begin paragraph
+    give wv-download with surface.handle, 3, transfer, destination
+end paragraph
+
+public cancel-download receives surface as Window, transfer as number returns Result of text, text begin paragraph
+    give wv-download with surface.handle, 4, transfer, ""
+end paragraph

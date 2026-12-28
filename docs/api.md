@@ -292,6 +292,45 @@ metadata. Overflow makes browser commands fail until close and remount.
 See the [design decision](design/0001-mounted-browser-navigation.md) and
 [Linux checks](platform-support.md#testing-mounted-navigation).
 
+## Approved downloads on Linux
+
+The optional `nilwebview.download` book works with ordinary and persistent
+mounted browser views. The [SDK extension](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/docs/design/NIL-0239-webview-download-approval.md)
+requires a matching [provider symbol](../native/include/nilwebview/download_v1.h).
+The base provider table is unchanged. On an older provider the call returns
+a checked error. The baseline SDK cannot compile this optional book.
+
+1. After `Ready` and `enable-browser`, call `enable-downloads(surface)`.
+   Downloads remain blocked on other views, including views sharing the
+   same profile. An extra download on a busy view is cancelled.
+2. Keep pumping `poll-event` and draining `poll-browser-event`. Also call
+   `poll-download(surface)` until it returns empty text. Each nonempty result
+   is one JSON object with integer `id`, `received` and `total` and text
+   `state`, `name`, `url` and `detail`. Sizes are bytes. An unknown total
+   is −1. The initial state is `requested`, followed by optional coalesced
+   `progress` and one of `completed`, `cancelled` or `failed`.
+3. Display the untrusted suggested basename and HTTP(S) response URL as text.
+   Obtain a new absolute file path through a trusted host decision, then
+   call `accept-download(surface, id, destination)`. A rejected path leaves
+   the decision pending. To decline or stop, call `cancel-download(surface, id)`.
+   Never reuse a decision for another transfer or execute the file.
+
+All calls return `Result of text, text`. Successful commands other than poll
+return empty text. Ny uses underscores in function names. A view holds one
+transfer through consumption of its terminal event. Close cancels unfinished
+work. WebKit keeps the original request and network session. For a top-level
+attachment the browser queue reports `Finished` on the retained document,
+which can be `about:blank`. A matching explicit navigation operation reports
+`NavigationFailed` with `Cancelled`. An HTML download link may have no
+navigation operation. Never replay a request based on either stream.
+
+Choose a writable directory without symbolic links. The provider creates
+a private staging directory there only after approval, then publishes the
+complete file with permissions 0600 and atomic no-replace. Unsupported
+filesystems, an interrupted response or a competing file can cause failure.
+An abnormal process exit can leave staging data. See the [decision](design/0005-approved-browser-downloads.md)
+and [GTK checks](platform-support.md#testing-mounted-navigation).
+
 ## Window and operation lifecycle
 
 Creation success means that a pending handle exists. It is followed by exactly

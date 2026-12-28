@@ -73,7 +73,7 @@ if(NILWEBVIEW_BUILD_PROVIDER)
         pkg_check_modules(NAMED_X11 IMPORTED_TARGET xcb xcb-shape xcb-res xcb-composite xcb-render)
         set(NILWEBVIEW_SPELL_DICTIONARY_DIR "/usr/share/hunspell" CACHE PATH "Installed UTF-8 Hunspell dictionaries")
         function(add_linux_webkit_provider target)
-            add_library(${target} SHARED src/provider_linux.cpp src/client_chrome_linux.cpp
+            add_library(${target} SHARED src/provider_linux.cpp src/download_linux.cpp src/client_chrome_linux.cpp
                 src/isolated_preview_linux.cpp src/owned_snapshot_linux.cpp src/owned_inspection_linux.cpp src/preview_network_linux.cpp src/desktop_tray_linux.cpp
                 src/web_inspector_linux.cpp src/spell_menu_linux.cpp
                 src/portal_screenshot_linux.cpp src/named_screenshot_linux.cpp)
@@ -129,6 +129,9 @@ if(NILWEBVIEW_BUILD_PROVIDER)
                 PkgConfig::SOUP3 ${CMAKE_DL_LIBS})
             add_test(NAME webview.gtk-browser COMMAND nilwebview_gtk_browser_tests)
             set_tests_properties(webview.gtk-browser PROPERTIES TIMEOUT 45)
+            add_test(NAME webview.gtk-downloads COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_provider_downloads.py" --provider $<TARGET_FILE:nilwebview>)
+            set_tests_properties(webview.gtk-downloads PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
         endif()
     else()
         message(FATAL_ERROR "No browser provider for this platform")

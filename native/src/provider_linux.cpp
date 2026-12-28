@@ -2,6 +2,7 @@
 // GTK4 / WebKitGTK 6 only. Message provenance is deliberately unavailable.
 #include "provider_shared.hpp"
 #include "client_chrome_linux.hpp"
+#include "download_linux.hpp"
 #include "desktop_tray_linux.hpp"
 #include "graphics_linux.hpp"
 #include "isolated_preview_linux.hpp"
@@ -38,6 +39,7 @@
 #include <stdexcept>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -90,11 +92,8 @@ void nilwv_clipboard_text_class_init(NilwvClipboardTextClass *klass) {
     };
 }
 
-void cancel_download(WebKitNetworkSession *, WebKitDownload *download, gpointer) noexcept {
-    // WebKit's unhandled default writes to the personal Downloads directory.
-    // Downloads are outside this ABI; cancel before a destination is selected.
-    webkit_download_cancel(download);
-}
+constexpr auto download_owner = "nilwebview-browser-download-owner";
+void download_started(WebKitNetworkSession *, WebKitDownload *, gpointer) noexcept;
 
 // Browser updates are observations of a single main view. Keep them out of
 // the v1 event stream: there is no host operation ID for a page's own load.
@@ -136,6 +135,8 @@ struct LinuxWindow final : nilwebview::Window {
     int minimum_height = 0;
     WebKitWebView *view = nullptr;
     std::optional<BrowserEvents> browser;
+    std::optional<BrowserDownloads> downloads;
+    std::string download_response;
     WebKitUserContentManager *manager = nullptr;
     GtkCssProvider *transparent_style = nullptr;
     GdkRGBA original_background{};
@@ -266,6 +267,10 @@ struct LinuxWindow final : nilwebview::Window {
     void cancel_native() noexcept {
         if (stopped) return;
         stopped = true;
+        if (downloads) {
+            g_object_set_data(G_OBJECT(view), download_owner, nullptr);
+            downloads.reset();
+        }
         if (inspector) inspector->close();
         if (spelling) spelling->document_changed();
         if (preview) preview->cancel_observations();
@@ -323,7 +328,7 @@ struct LinuxContext final : Context {
 
     LinuxContext() : network(webkit_network_session_new_ephemeral()) {
         if (!network) throw std::runtime_error("WebKit ephemeral session creation failed");
-        g_signal_connect(network, "download-started", G_CALLBACK(cancel_download), nullptr);
+        g_signal_connect(network, "download-started", G_CALLBACK(download_started), nullptr);
     }
     ~LinuxContext() override {
         tray.reset();
@@ -449,6 +454,28 @@ void callback(gpointer data, Function &&function) noexcept {
     catch (...) { state->callback_failed(); }
 }
 
+gboolean refuse_destination(WebKitDownload *download, const char *, gpointer) noexcept {
+    webkit_download_cancel(download);
+    return TRUE;
+}
+
+void download_started(WebKitNetworkSession *network, WebKitDownload *download, gpointer) noexcept {
+    auto *view = webkit_download_get_web_view(download);
+    auto *owner = view ? g_object_get_data(G_OBJECT(view), download_owner) : nullptr;
+    bool claimed = false;
+    if (owner && webkit_web_view_get_network_session(view) == network) {
+        callback(owner, [&](LinuxContext &, const auto &window) {
+            if (window->view == view && window->downloads && !window->browser->overflow &&
+                gtk_widget_get_parent(GTK_WIDGET(view)))
+                claimed = window->downloads->start(download);
+        });
+    }
+    // The owner handles decide-destination first. If it closes before the
+    // response arrives, never fall through to WebKit's Downloads directory.
+    g_signal_connect(download, "decide-destination", G_CALLBACK(refuse_destination), nullptr);
+    if (!claimed) webkit_download_cancel(download);
+}
+
 void connect_signal(gpointer object, const char *name, GCallback function,
                     const std::shared_ptr<LinuxWindow> &window) {
     auto state = std::make_unique<WeakWindow>(window);
@@ -554,11 +581,16 @@ void browser_update(LinuxContext &state, const std::shared_ptr<LinuxWindow> &win
         return;
     }
     if (!uri.empty()) window->browser->push(kind, std::move(uri));
+    if (window->browser->overflow && window->downloads) {
+        g_object_set_data(G_OBJECT(window->view), download_owner, nullptr);
+        window->downloads.reset();
+    }
 }
 
 void load_changed(WebKitWebView *, WebKitLoadEvent event, gpointer data) noexcept {
     callback(data, [&](LinuxContext &state, const auto &window) {
         if (event == WEBKIT_LOAD_STARTED) {
+            window->download_response.clear();
             window->invalidate_screenshots();
             if (window->has_microphone_lease()) window->revoke_microphone();
             if (window->client_chrome) window->client_chrome->document_changed();
@@ -658,14 +690,17 @@ void window_unmapped(GtkWidget *, gpointer data) noexcept {
     });
 }
 
-gboolean load_failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *error, gpointer data) noexcept {
+gboolean load_failed(WebKitWebView *, WebKitLoadEvent, const char *uri, GError *error, gpointer data) noexcept {
     callback(data, [&](LinuxContext &state, const auto &window) {
-        browser_update(state, window, NILWV_BROWSER_FAILED);
+        const bool converted = uri && !window->download_response.empty() && window->download_response == uri &&
+            g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE);
+        window->download_response.clear();
+        browser_update(state, window, converted ? NILWV_BROWSER_FINISHED : NILWV_BROWSER_FAILED);
         window->load_started = false;
         window->fragment_navigation = false;
         window->cancel_fragment_dispatch();
         window->initial_policy = false;
-        const auto detail = native_detail(error, "WebKit navigation failed");
+        const auto detail = converted ? "Navigation became a download" : native_detail(error, "WebKit navigation failed");
         if (window->initializing) {
             window->initializing = false;
             state.initialization_failed(window, detail);
@@ -673,7 +708,7 @@ gboolean load_failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *err
             const auto operation = window->navigation_operation;
             window->navigation_operation = 0;
             state.navigation_finished(window, operation, false, {}, detail,
-                window->policy_cancelled ? NILWV_FAILURE_CANCELLED : NILWV_FAILURE_NATIVE);
+                (converted || window->policy_cancelled) ? NILWV_FAILURE_CANCELLED : NILWV_FAILURE_NATIVE);
         }
     });
     return TRUE; // Suppress WebKit's alternate error-page navigation.
@@ -681,7 +716,17 @@ gboolean load_failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *err
 
 gboolean decide_policy(WebKitWebView *, WebKitPolicyDecision *decision,
                        WebKitPolicyDecisionType type, gpointer data) noexcept {
-    if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return FALSE;
+    if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
+        bool convert = false;
+        callback(data, [&](LinuxContext &, const auto &window) {
+            auto *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
+            if (!window->downloads || !BrowserDownloads::attachment(response)) return;
+            window->download_response = webkit_uri_response_get_uri(webkit_response_policy_decision_get_response(response));
+            convert = true;
+        });
+        if (convert) webkit_policy_decision_download(decision);
+        return convert;
+    }
     if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
         type != WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
         webkit_policy_decision_ignore(decision);
@@ -942,7 +987,7 @@ void create_view(nilwv_context_v1 *context, const nilwv_text_v1 *title, std::int
         if (!state.add_window(window, out)) return;
         auto *network = state.network;
         if (directory) {
-            network = state.profile.get(state, *directory, out, G_CALLBACK(cancel_download));
+            network = state.profile.get(state, *directory, out, G_CALLBACK(download_started));
             if (!network) {
                 nilwv_result_v1 ignored{sizeof(nilwv_result_v1), 0, 0, {}};
                 state.close(window->id, &ignored);
@@ -1592,6 +1637,49 @@ nilwebview_provider_v1_browser(nilwv_context_v1 *context, std::int64_t id,
         success(out);
     });
 }
+
+extern "C" NILWV_EXPORT void NILWV_CALL
+nilwebview_provider_v1_download(nilwv_context_v1 *context, std::int64_t id, std::int64_t command,
+                               std::int64_t transfer, nilwv_text_v1 path, nilwv_result_v1 *out) noexcept {
+    invoke(context ? context->state : nullptr, out, [&](LinuxContext &state) {
+        auto window = get_window(state, id, out);
+        if (!window) return;
+        if (window->shell) {
+            state.fail(out, NILWV_E_UNAVAILABLE, "Downloads require a mounted WebView"); return;
+        }
+        if (!gtk_widget_get_parent(GTK_WIDGET(window->view))) {
+            state.fail(out, NILWV_E_HANDLE, "The mounted WebView has lost its host slot"); return;
+        }
+        if (!window->browser) {
+            state.fail(out, NILWV_E_NOT_READY, "Browser navigation has not been enabled"); return;
+        }
+        if (window->browser->overflow) {
+            state.fail(out, NILWV_E_QUEUE_OVERFLOW, "Browser event queue overflowed; close and remount the view");
+            return;
+        }
+        if (command < NILWV_DOWNLOAD_ENABLE || command > NILWV_DOWNLOAD_CANCEL ||
+            (command <= NILWV_DOWNLOAD_POLL ? transfer != 0 : transfer <= 0) ||
+            (command == NILWV_DOWNLOAD_ACCEPT ? !path.size : path.size != 0)) {
+            state.fail(out, NILWV_E_ARGUMENT, "Invalid download command or arguments"); return;
+        }
+        if (command == NILWV_DOWNLOAD_ENABLE) {
+            if (!window->downloads) {
+                auto owner = std::make_unique<WeakWindow>(window);
+                window->downloads.emplace();
+                g_object_set_data_full(G_OBJECT(window->view), download_owner, owner.release(),
+                    [](gpointer data) { delete static_cast<WeakWindow *>(data); });
+            }
+            success(out, 0);
+            return;
+        }
+        if (!window->downloads) {
+            state.fail(out, NILWV_E_NOT_READY, "Browser downloads have not been enabled"); return;
+        }
+        window->downloads->command(state, command, transfer, path, out);
+    });
+}
+
+static_assert(std::is_convertible_v<decltype(&nilwebview_provider_v1_download), nilwv_download_v1_fn>);
 
 extern "C" NILWV_EXPORT void NILWV_CALL
 nilwebview_provider_v1_disable_graphics_acceleration(nilwv_context_v1 *context, nilwv_result_v1 *out) noexcept {
