@@ -20,7 +20,6 @@
 #include "nilwebview/graphics_v1.h"
 #include "nilwebview/gtk4_v1.h"
 #include "nilwebview/browser_v1.h"
-#include "nilwebview/profile_v1.h"
 #include "website_profile_linux.hpp"
 #include <gtk/gtk.h>
 #if defined(GDK_WINDOWING_X11) && defined(NILWV_HAVE_X11)
@@ -1518,7 +1517,7 @@ nilwebview_provider_v1_mount_gtk4(nilwv_context_v1 *context, void *parent_box, n
 
 extern "C" NILWV_EXPORT void NILWV_CALL
 nilwebview_provider_v1_mount_profile_gtk4(nilwv_context_v1 *context, void *parent_box,
-                                         nilwv_text_v1 directory, nilwv_result_v1 *out) noexcept {
+                                         nilwv_text_v1 directory, nilwv_result_v1 *out) {
     create_view(context, nullptr, 0, 0, parent_box, out, &directory);
 }
 

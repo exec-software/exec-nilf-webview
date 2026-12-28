@@ -164,7 +164,8 @@ three tests each have a 45-second timeout.
 [`webview.gtk-profile`](../tests/native/gtk_profile.py) starts three processes
 against one local origin under a disposable home. It checks persistent and
 session-only cookies, local storage, profile isolation, ordinary mounts,
-invalid directories and writer exclusion. It has a 100-second timeout.
+invalid directories, replacement at the same path, writer exclusion and
+reopening after context teardown in the same process. It has a 100-second timeout.
 All four native tests exercise WebKitGTK directly.
 The [Matrix](../tests/matrix/browser_navigation.matrix) and
 [Ny](../tests/ny/browser_navigation.ny) consumers separately check the typed
@@ -178,6 +179,15 @@ D-Bus and xdotool installed.
 ```sh
 python3 -B tests/test_mounted_browser.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
 python3 -B tests/test_mounted_focus.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
+```
+
+The [profile consumer](../tests/ny/mounted_profile.ny) requires the optional
+[`webview.v1.mount_profile` SDK extension](https://github.com/exec-software/exec-nilf/blob/60fc9109765aeacdde89adbb1088dc6c37d3d745/docs/design/NIL-0228-linux-website-profiles.md).
+To check rejected paths, explicit selection, navigation and ordinary slot
+reuse through the strict VM and native executable, run the following command.
+
+```sh
+python3 -B tests/test_mounted_profile.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
 ```
 
 The [focus consumer](../tests/ny/mounted_focus.ny) requires the Linux UI

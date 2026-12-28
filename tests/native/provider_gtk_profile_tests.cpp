@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Execute Software. SPDX-License-Identifier: MIT
 #include "nilwebview/provider_v1.h"
 #include "nilwebview/gtk4_v1.h"
-#include "nilwebview/profile_v1.h"
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
 #include <cstdio>
@@ -127,12 +127,32 @@ int main(int argc, char **argv) {
         mount(other, first, text(profile), &result);
         check(result.code == NILWV_E_BUSY && !gtk_widget_get_first_child(first), "profile stays locked");
         api->context_destroy(other);
+        // Replace the leaf atomically with a different private directory.
+        // A matching path alone must never reactivate the previous session.
+        const auto spare = root + "/spare";
+        const auto swap = [&] {
+            check(!renameat2(AT_FDCWD, profile.c_str(), AT_FDCWD, spare.c_str(), RENAME_EXCHANGE),
+                  "exchange temporary roots");
+        };
+        swap();
+        refuse(profile);
+        swap();
         const auto again = attach(first);
         check(session(first) == network, "retain profile after closing every view");
         visit(again, "reused", true);
     }
     api->context_destroy(context);
     check(!gtk_widget_get_first_child(first), "release slot on destroy");
+    if (step == "initial") {
+        context = nullptr;
+        api->context_create(&context, &result);
+        check(!result.code && context, "new context in the same process");
+        // No process exit to conceal a leaked profile descriptor.
+        const auto reopened = attach(first);
+        visit(reopened, "reopened", true);
+        api->context_destroy(context);
+        check(!gtk_widget_get_first_child(first), "release remounted child");
+    }
     gtk_window_destroy(host);
     return EXIT_SUCCESS;
 }

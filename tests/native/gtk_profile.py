@@ -14,7 +14,7 @@ class Site(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path not in ("/initial", "/restart", "/separate", "/shared", "/temporary", "/reused"):
+        if self.path not in ("/initial", "/restart", "/separate", "/shared", "/temporary", "/reused", "/reopened"):
             self.send_error(404)
             return
         self.server.observations.append((self.path, set(self.headers.get("Cookie", "").split("; ")) - {""}))
@@ -34,7 +34,7 @@ def exercise(root, server):
     env = dict(os.environ, HOME=str(root), XDG_DATA_HOME=str(root / "xdg-data"),
                XDG_CACHE_HOME=str(root / "xdg-cache"), XDG_CONFIG_HOME=str(root / "xdg-config"),
                XDG_STATE_HOME=str(root / "xdg-state"), XDG_RUNTIME_DIR=str(root / "runtime"))
-    for name in ("daily", "other", "runtime", "bad-data", "bad-cache", "bad-db", "alias-db", "public"):
+    for name in ("daily", "other", "spare", "runtime", "bad-data", "bad-cache", "bad-db", "alias-db", "public"):
         (root / name).mkdir(mode=0o700)
     (root / "public").chmod(0o755)
     (root / "link").symlink_to(root / "daily")
@@ -49,7 +49,8 @@ def exercise(root, server):
     both = {"palette=blue", "accent=green"}
     persistent = {"palette=blue"}
     for step, expected in (
-        ("initial", [("/initial", set()), ("/shared", both), ("/temporary", set()), ("/reused", both)]),
+        ("initial", [("/initial", set()), ("/shared", both), ("/temporary", set()), ("/reused", both),
+                     ("/reopened", persistent)]),
         ("restart", [("/restart", persistent), ("/shared", persistent), ("/temporary", set())]),
         ("separate", [("/separate", set()), ("/shared", set()), ("/temporary", set())]),
     ):

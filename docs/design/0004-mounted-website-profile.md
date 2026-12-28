@@ -11,7 +11,7 @@ network session when it constructs a view.
 ## Decision
 
 Expose a separate `nilwebview.profile` Matrix module and an optional
-[provider symbol](../../native/include/nilwebview/profile_v1.h) for an explicit
+[provider symbol](../../native/include/nilwebview/gtk4_v1.h) for an explicit
 profile mount. Keep the default GTK mount and standalone views ephemeral.
 The Linux host selects an existing private profile directory and keeps
 exclusive control of that tree. The provider locks the directory and uses one

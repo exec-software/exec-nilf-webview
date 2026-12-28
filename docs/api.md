@@ -236,7 +236,7 @@ is disabled. Site policy, expiry and disk errors can prevent sign-in from
 surviving a restart.
 
 This optional module needs the `webview.v1.mount_profile` intrinsic and
-[GTK4 extension](../native/include/nilwebview/profile_v1.h). The project's
+[GTK4 extension](../native/include/nilwebview/gtk4_v1.h). The project's
 baseline SDK predates this intrinsic. An unavailable extension, invalid
 directory or competing writer returns an error without an ordinary mount.
 See the [design decision](design/0004-mounted-website-profile.md) and
