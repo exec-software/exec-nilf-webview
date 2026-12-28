@@ -34,6 +34,16 @@ def git(root: Path, *arguments: str) -> str:
     return subprocess.check_output(['git', '-C', str(root), *arguments], text=True, timeout=20).strip()
 
 
+def framework_unit_count(root: Path) -> int:
+    # Git reports no entries on older, single-repository framework revisions.
+    # An uninitialized submodule can have a clean parent working tree.
+    units = git(root, 'submodule', 'status', '--recursive').splitlines()
+    require(not any(line.startswith(('-', '+', 'U')) for line in units),
+            'NIL source units must be initialized at their pinned commits. '
+            'Run git submodule update --init --recursive in the framework checkout.')
+    return len(units)
+
+
 def save(path: Path, value) -> None:
     path.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
 
@@ -102,14 +112,17 @@ def main() -> int:
         pin = (REPO / 'framework-revision.txt').read_text(encoding='ascii').strip()
         require(re.fullmatch('[0-9a-f]{40}', pin) is not None, 'framework revision must be a full immutable commit')
         require(git(framework, 'rev-parse', 'HEAD') == pin, 'framework source revision differs from pin')
-        require(not git(framework, 'status', '--porcelain', '--untracked-files=all'), 'framework source must remain clean')
+        unit_count = framework_unit_count(framework)
+        require(not git(framework, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'),
+                'framework source must remain clean')
         require(not git(REPO, 'status', '--porcelain', '--untracked-files=all'), 'WebView source must remain clean')
         header_hashes = {}
         for public, bridge in (('provider_v1.h', 'webview_provider_v1.h'), ('json_v1.hpp', 'webview_json_v1.hpp')):
             value = (REPO / 'native/include/nilwebview' / public).read_bytes()
             require(value == (framework / 'common' / bridge).read_bytes(), 'framework/provider contract bytes differ: ' + public)
             header_hashes[public] = hashlib.sha256(value).hexdigest()
-        identity = {'framework_revision': pin, 'webview_revision': git(REPO, 'rev-parse', 'HEAD'),
+        identity = {'framework_revision': pin, 'framework_unit_count': unit_count,
+                    'webview_revision': git(REPO, 'rev-parse', 'HEAD'),
                     'workflow_revision': os.environ.get('GITHUB_WORKFLOW_SHA'),
                     'system': platform.system(), 'machine': machine(), 'platform': platform.platform(),
                     'python': sys.version, 'llvm': True, 'database_providers': False,
@@ -179,7 +192,9 @@ def main() -> int:
             report = json.loads((output / 'platform/evidence/report.json').read_text(encoding='utf-8'))
             require(report['status'] == 'PASS', 'platform report did not complete')
             stage['platform_report'] = str(output / 'platform/evidence/report.json')
-        require(not git(framework, 'status', '--porcelain', '--untracked-files=all'), 'framework source changed during phase')
+        require(framework_unit_count(framework) == unit_count and
+                not git(framework, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'),
+                'framework source changed during phase')
         require(not git(REPO, 'status', '--porcelain', '--untracked-files=all'), 'WebView source changed during phase')
         stage['status'] = 'PASS'
     except Exception as error:

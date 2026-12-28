@@ -1,6 +1,6 @@
 # nil-webview
 
-Open a desktop browser window from [Matrix](https://github.com/exec-software/exec-nil-framework),
+Open a desktop browser window from [Matrix](https://github.com/exec-software/exec-nilf),
 load a page or inline HTML, and exchange JSON messages with JavaScript.
 The application owns window lifetime and approves navigation by default.
 On Linux a mounted view can also use [browser mode](docs/api.md#mounted-browser-navigation)
@@ -29,7 +29,9 @@ Use CMake 3.20 or later, a C++17 compiler, Node.js for tests, and the
 platform dependencies above. The example runner uses Python 3 and a
 NIL compiler, interpreter, and standard library with the `webview.v1`
 bridge. [framework-revision.txt](framework-revision.txt) pins the framework
-source used for provider checks.
+source used for provider checks. When building NIL from source, check out
+its pinned submodules before configuring CMake. See the
+[framework checkout instructions](docs/platform-support.md#framework-checkout).
 
 On Linux or macOS, build the provider and run the shared tests from the
 repository root.
@@ -75,7 +77,7 @@ tools and standard library separately. Close the native window to exit.
 ## Use the Matrix source package
 
 For an application that uses Git dependencies, choose a NIL SDK with both
-[source package support](https://github.com/exec-software/exec-nil-framework/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
+[source package support](https://github.com/exec-software/exec-nilf/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
 and the `webview.v1` bridge. The matching runtime and provider support
 [32 live views per context](docs/api.md), including mounted children.
 
@@ -86,7 +88,7 @@ If the array already exists, add just the item.
   dependencies is an array
     item is an object
       name is "nilwebview"
-      git is "https://github.com/exec-software/exec-nil-framework-webview.git"
+      git is "https://github.com/exec-software/exec-nilf-webview.git"
       commit is "5d2c8d32c11f615da50cf52437e09d7ea35f9089"
     end object
   end array
@@ -137,9 +139,9 @@ The Linux provider adds [window controls](docs/api.md#window-state-and-controls)
 a desktop tray, [spelling suggestions](docs/api.md#native-spelling-suggestions),
 and [isolated previews](docs/api.md#isolated-loopback-preview). Import the
 companion modules you need. These modules require matching runtime intrinsics
-in your NIL SDK as well as the provider. The portable CI pin covers the base
-API. The package example above pins an earlier revision, so select a commit
-containing the extensions before using them.
+in your NIL SDK as well as the provider. The package example above uses
+an earlier revision of the base API. Select a WebView revision containing
+the extensions you need and build its provider from the same commit.
 
 A Linux launcher can set `NILWEBVIEW_APP_ID` to a valid reverse-DNS application
 ID before GTK initializes. GTK uses the ID for native window association on X11
@@ -203,7 +205,9 @@ queues on the same UI thread. Closing the view releases the slot.
 
 Use a source revision containing the mount module, a framework with the
 `webview.v1.mount` intrinsic, and the [GTK4 provider extension](docs/platform-support.md#dependencies-and-builds).
-The package example above and the portable CI pin predate child views.
+The pinned framework supports mounted views. The base package example above
+predates them. The [WebView browser revision](https://github.com/exec-software/exec-nilf-webview/tree/53f0ffa6c2d9b5b9d8ad381567ec138ba9dd2bba)
+includes the mount and browser modules and the matching 32-view provider.
 The standard window API remains available on all supported desktops.
 
 For a browser tab, also import `nilwebview.browser`. After the mounted view

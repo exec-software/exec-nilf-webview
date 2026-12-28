@@ -17,6 +17,29 @@ A run is qualified only when its required jobs pass. Cancelled builds, missing
 desktops, partial route results and retained private profiles are failures or
 incomplete evidence, not platform passes.
 
+## Framework checkout
+
+The [platform workflow](../.github/workflows/test.yml) checks out the exact
+[NIL revision](../framework-revision.txt) with its submodules. From the root
+of a WebView checkout, prepare the same sources in a new sibling directory.
+
+```sh
+git clone --no-checkout https://github.com/exec-software/exec-nilf.git ../nil-framework
+git -C ../nil-framework checkout --detach "$(cat framework-revision.txt)"
+git -C ../nil-framework submodule update --init --recursive
+```
+
+The current pin stores the compiler, interpreter and standard library in
+one repository. The last command also works on that layout. On newer
+revisions it fetches each source unit at the commit recorded by the parent.
+Use the parent CMake project in both cases. An installed SDK still exposes
+the tools and `nilstd/` directly under `NIL_SDK`.
+
+The [checkout check](design/0002-framework-checkout.md) runs before and
+after each build phase. Its unit count is recorded in the job identity.
+When changing the pin, update both the workflow and `framework-revision.txt`
+and recheck the provider headers, contract counts and desktop routes.
+
 ## Source qualification evidence
 
 The workflow pins framework revision
