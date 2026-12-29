@@ -139,15 +139,15 @@ job does not demonstrate an available window server or functioning browser.
 ## Testing mounted navigation
 
 Install the Linux development packages above plus libsoup 3 development
-files (`libsoup-3.0-dev` on Ubuntu), Python 3, Xvfb and a session bus. From the
-repository root, run the four optional native GTK tests on a private display
+files (`libsoup-3.0-dev` on Ubuntu), Python 3, Xvfb, xdotool and a session bus.
+From the repository root, run the six optional GTK tests on a private display
 with the WebKit sandbox enabled.
 
 ```sh
 cmake -S . -B build/gtk -DCMAKE_BUILD_TYPE=Release -DNILWEBVIEW_TEST_GTK_MOUNT=ON
 cmake --build build/gtk --parallel 2
 GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a -s "-screen 0 1200x900x24 -nolisten tcp" \
-  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser|capacity|profile|downloads)$' --output-on-failure --no-tests=error
+  ctest --test-dir build/gtk -R '^webview[.]gtk-(mount|browser|capacity|profile|downloads|links)$' --output-on-failure --no-tests=error
 ```
 
 `webview.gtk-mount` checks the native child lifecycle.
@@ -170,8 +170,14 @@ reopening after context teardown in the same process. It has a 100-second timeou
 refusal, the original redirect and POST, same-profile isolation, explicit
 destination decisions, empty and interrupted transfers, no overwrite,
 symbolic links, cancellation and cleanup on close. It uses its own Xvfb
-display and has a 60-second timeout. All five provider tests exercise
-WebKitGTK directly.
+display and has a 60-second timeout.
+[`webview.gtk-links`](../tests/test_provider_links.py) uses real keyboard
+and pointer input on a private X11 display. It checks ordinary clicks,
+Ctrl+click, middle-click, new-window targets and Enter, including a loopback
+request log to detect unintended visits. It also covers timer and script
+refusal, bounded polling, source changes and remount. It has a 60-second
+timeout. All six provider tests exercise WebKitGTK directly.
+
 The [Matrix](../tests/matrix/browser_navigation.matrix) and
 [Ny](../tests/ny/browser_navigation.ny) consumers separately check the typed
 API with the framework's synthetic and legacy providers.
@@ -184,6 +190,16 @@ D-Bus and xdotool installed.
 ```sh
 python3 -B tests/test_mounted_browser.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
 python3 -B tests/test_mounted_focus.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
+```
+
+The [link consumer](../tests/ny/mounted_links.ny) needs a
+[link-capable SDK and provider](api.md#new-panel-link-requests-on-linux).
+It checks one-shot delivery and verifies that the destination receives no
+request. Run with `--legacy` against an older browser runtime or provider
+to check that ordinary loads still work after the commands are refused.
+
+```sh
+python3 -B tests/test_mounted_links.py --sdk "$NIL_SDK" --provider "$NILWEBVIEW_PROVIDER"
 ```
 
 The [profile consumer](../tests/ny/mounted_profile.ny) requires the optional

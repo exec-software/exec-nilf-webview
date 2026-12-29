@@ -90,12 +90,16 @@ def check(route, command, provider, work):
         print(f"{route} passed mounted redirect, link, history, reload and close ({dict(hits)})")
 
 
-def run_consumer(name, check_route, description):
+def run_consumer(name, check_route, description, *, check_legacy=None):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--sdk", required=True, type=Path, help="SDK root or matching CMake bin directory")
     parser.add_argument("--stdlib", type=Path, help="Alternate NIL standard-library search root")
     parser.add_argument("--provider", required=True, type=Path, help="Built WebKitGTK provider")
+    if check_legacy:
+        parser.add_argument("--legacy", action="store_true", help="Expect an older SDK or provider")
     args = parser.parse_args()
+    if check_legacy and args.legacy:
+        check_route = check_legacy
     sdk = args.sdk.resolve(strict=True)
     stdlib = (args.stdlib or sdk).resolve(strict=True)
     provider = args.provider.resolve(strict=True)
