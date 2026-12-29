@@ -727,9 +727,11 @@ bool panel_link(WebKitPolicyDecisionType type, WebKitNavigationAction *action) {
         !webkit_navigation_action_is_user_gesture(action) || webkit_navigation_action_is_redirect(action))
         return false;
     const auto button = webkit_navigation_action_get_mouse_button(action);
-    return type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION ||
-           button == GDK_BUTTON_MIDDLE || (button == GDK_BUTTON_PRIMARY &&
-           (webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK));
+    // WebKit can mark host-evaluated anchor.click() as a user gesture
+    // with button zero. Enter on a focused link reports primary instead.
+    return button == GDK_BUTTON_MIDDLE || (button == GDK_BUTTON_PRIMARY &&
+           (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION ||
+            (webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK)));
 }
 
 gboolean decide_policy(WebKitWebView *, WebKitPolicyDecision *decision,
