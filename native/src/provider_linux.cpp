@@ -100,9 +100,15 @@ void download_started(WebKitNetworkSession *, WebKitDownload *, gpointer) noexce
 struct BrowserEvents {
     struct Update { std::int64_t kind; std::string uri; };
     std::deque<Update> pending;
+    // Disengaged until the host opts in. Keep only the first unpolled
+    // destination, independently of the main document's load stream.
+    std::optional<std::string> link;
     std::size_t bytes = 0;
     bool overflow = false;
 
+    void discard_link() noexcept {
+        if (link) link->clear();
+    }
     void push(std::int64_t kind, std::string uri) {
         if (overflow) return;
         const auto size = sizeof(Update) + uri.size();
@@ -573,6 +579,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 void browser_update(LinuxContext &state, const std::shared_ptr<LinuxWindow> &window, std::int64_t kind) {
     if (!window->browser || window->browser->overflow) return;
+    if (kind == NILWV_BROWSER_STARTED || kind == NILWV_BROWSER_COMMITTED || kind == NILWV_BROWSER_URI_CHANGED)
+        window->browser->discard_link();
     // WebKit's policy action may belong to a subframe. Only the WebView's
     // own active URI is suitable here, and never as page-message provenance.
     std::string uri;
@@ -714,6 +722,20 @@ gboolean load_failed(WebKitWebView *, WebKitLoadEvent, const char *uri, GError *
     return TRUE; // Suppress WebKit's alternate error-page navigation.
 }
 
+// Recognize link intent from WebKit itself. Never synthesize a click
+// from a page message, replay a form or grant a native popup.
+bool panel_link(WebKitPolicyDecisionType type, WebKitNavigationAction *action) {
+    if (webkit_navigation_action_get_navigation_type(action) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||
+        !webkit_navigation_action_is_user_gesture(action) || webkit_navigation_action_is_redirect(action))
+        return false;
+    const auto button = webkit_navigation_action_get_mouse_button(action);
+    // WebKit can mark host-evaluated anchor.click() as a user gesture
+    // with button zero. Enter on a focused link reports primary instead.
+    return button == GDK_BUTTON_MIDDLE || (button == GDK_BUTTON_PRIMARY &&
+           (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION ||
+            (webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK)));
+}
+
 gboolean decide_policy(WebKitWebView *, WebKitPolicyDecision *decision,
                        WebKitPolicyDecisionType type, gpointer data) noexcept {
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
@@ -740,6 +762,19 @@ gboolean decide_policy(WebKitWebView *, WebKitPolicyDecision *decision,
         std::string uri;
         if (!request || !copy_native(webkit_uri_request_get_uri(request), uri)) {
             state.provider_failed(window, "Navigation request has invalid or oversized text");
+            return;
+        }
+        if (window->browser && window->browser->link && panel_link(type, action)) {
+            // Refuse the original action even if the slot is full or the
+            // address cannot be handed to the host.
+            auto &slot = *window->browser->link;
+            if (!window->browser->overflow && slot.empty() &&
+                g_strcmp0(webkit_uri_request_get_http_method(request), "GET") == 0 &&
+                uri.size() <= 4096 && uri != "about:blank" && navigation_uri(uri)) {
+                const auto authority = uri.find("://") + 3;
+                if (uri.find('@', authority) >= uri.find_first_of("/?#", authority))
+                    slot = std::move(uri);
+            }
             return;
         }
         if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
@@ -1152,6 +1187,8 @@ void NILWV_CALL navigate(nilwv_context_v1 *context, std::int64_t id,
             state.navigation_finished(window, operation, true, uri);
             return;
         }
+        // The host may poll again before WebKit dispatches load-started.
+        if (window->browser) window->browser->discard_link();
         window->navigation_operation = operation;
         window->requested_uri = std::move(uri);
         window->initial_policy = true;
@@ -1185,6 +1222,7 @@ void NILWV_CALL load_html(nilwv_context_v1 *context, std::int64_t id,
         std::string requested_uri = "about:blank";
         const auto operation = state.start(window, Operation::navigation, out);
         if (!operation) return;
+        if (window->browser) window->browser->discard_link();
         window->navigation_operation = operation;
         window->requested_uri = std::move(requested_uri);
         window->initial_policy = true;
@@ -1579,7 +1617,7 @@ nilwebview_provider_v1_browser(nilwv_context_v1 *context, std::int64_t id,
         if (!gtk_widget_get_parent(GTK_WIDGET(view))) {
             state.fail(out, NILWV_E_HANDLE, "The mounted WebView has lost its host slot"); return;
         }
-        if (command < NILWV_BROWSER_ENABLE || command > NILWV_BROWSER_URI) {
+        if (command < NILWV_BROWSER_ENABLE || command > NILWV_BROWSER_POLL_LINK) {
             state.fail(out, NILWV_E_ARGUMENT, "Unknown browser command"); return;
         }
         if (window->browser && window->browser->overflow) {
@@ -1599,6 +1637,17 @@ nilwebview_provider_v1_browser(nilwv_context_v1 *context, std::int64_t id,
             state.fail(out, NILWV_E_NOT_READY, "Browser navigation has not been enabled"); return;
         }
         switch (command) {
+        case NILWV_BROWSER_ENABLE_LINKS:
+            if (!window->browser->link) window->browser->link.emplace();
+            success(out);
+            return;
+        case NILWV_BROWSER_POLL_LINK:
+            if (!window->browser->link) {
+                state.fail(out, NILWV_E_NOT_READY, "Browser link requests have not been enabled"); return;
+            }
+            state.text(out, *window->browser->link);
+            window->browser->link->clear();
+            return;
         case NILWV_BROWSER_POLL:
             window->browser->poll(state, out);
             return;
@@ -1634,6 +1683,7 @@ nilwebview_provider_v1_browser(nilwv_context_v1 *context, std::int64_t id,
         else {
             state.fail(out, NILWV_E_UNAVAILABLE, "No browser history entry in this direction"); return;
         }
+        window->browser->discard_link();
         success(out);
     });
 }

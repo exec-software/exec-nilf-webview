@@ -1,0 +1,25 @@
+@pragma once
+!!! Copyright (C) 2026 Execute Software. SPDX-License-Identifier: MIT
+book nilwebview
+read nil.std.core.result
+read nilwebview.types
+
+note intrinsic "webview.v1.browser"
+wv-browser-link receives handle as number, command as number returns Result of text, text
+
+!!! Call after enable-browser on a mounted Linux browser view.
+public enable-links receives surface as Window returns Result of boolean, text begin paragraph
+    consider wv-browser-link with surface.handle, 10
+        when Result.Error holding failure then give Result.Error holding failure
+        when Result.Ok holding status then begin block
+            when status equals "1" then give Result.Ok holding yes end when
+            give Result.Error holding "Invalid WebView link enable status"
+        end block
+    end consider
+end paragraph
+
+!!! Consume a proposed address, or empty text if none. The host decides
+!!! whether to open it. Never infer an opener or a sender from this text.
+public poll-link receives surface as Window returns Result of text, text begin paragraph
+    give wv-browser-link with surface.handle, 11
+end paragraph

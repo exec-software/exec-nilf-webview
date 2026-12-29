@@ -131,7 +131,9 @@ if(NILWEBVIEW_BUILD_PROVIDER)
             set_tests_properties(webview.gtk-browser PROPERTIES TIMEOUT 45)
             add_test(NAME webview.gtk-downloads COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_provider_downloads.py" --provider $<TARGET_FILE:nilwebview>)
-            set_tests_properties(webview.gtk-downloads PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+            add_test(NAME webview.gtk-links COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_provider_links.py" --provider $<TARGET_FILE:nilwebview>)
+            set_tests_properties(webview.gtk-downloads webview.gtk-links PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
         endif()
     else()
         message(FATAL_ERROR "No browser provider for this platform")

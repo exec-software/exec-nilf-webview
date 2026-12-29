@@ -228,6 +228,11 @@ This [optional API](docs/api.md#mounted-browser-navigation) needs the
 [GTK tests](docs/platform-support.md#testing-mounted-navigation) exercise
 both navigation policies against a local site.
 
+For [new-panel links](docs/api.md#new-panel-link-requests-on-linux), read
+`nilwebview.links` with a matching SDK and call `enable-links` after
+`enable-browser`. Use `poll-link` to receive one proposed destination.
+The host decides whether to open it. WebKit keeps native popups blocked.
+
 For [approved downloads](docs/api.md#approved-downloads-on-linux), read
 `nilwebview.download` with a matching SDK and call `enable-downloads` after
 `enable-browser`. Poll requests separately and use a trusted file chooser

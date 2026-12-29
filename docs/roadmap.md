@@ -12,3 +12,7 @@ intrinsic and both language routes before updating the pinned SDK.
 The ordinary mount remains available on the existing pin.
 
 Advance the package version only after recording the results in the release review.
+
+[New-panel link requests](design/0006-mounted-browser-links.md) need a
+matching optional browser command pair. Check real WebKit gestures and
+verify no visit occurs before the host's decision.

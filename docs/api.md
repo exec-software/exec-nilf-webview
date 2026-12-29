@@ -292,6 +292,39 @@ metadata. Overflow makes browser commands fail until close and remount.
 See the [design decision](design/0001-mounted-browser-navigation.md) and
 [Linux checks](platform-support.md#testing-mounted-navigation).
 
+## New-panel link requests on Linux
+
+Read `nilwebview.links` alongside `nilwebview.browser` to let the host
+decide whether to open a link in another panel. This requires a
+[matching SDK](https://github.com/exec-software/exec-nilf/blob/08d7349d0a4d47c2295b1cfe5ff746521b660500/docs/design/NIL-0252-mounted-browser-links.md)
+and [browser commands 10 and 11](../native/include/nilwebview/browser_v1.h).
+An older browser runtime or provider can refuse the commands while the
+view continues ordinary browsing.
+
+1. After `Ready` and `enable-browser`, call `enable-links(surface)`. It
+   returns `Result of boolean, text`. Repeating it preserves any proposal.
+2. Continue pumping `poll-event` and draining `poll-browser-event`. Then
+   call `poll-link(surface)` for a `Result of text, text`. Empty text means
+   there is no proposal. Polling before opt-in returns an error.
+3. Treat a nonempty address as untrusted input. Validate the destination
+   before starting a fresh visit in a separate panel. Discard stale choices
+   when the source changes or closes. To decline, drop the address.
+
+WebKit must report a user-activated link and a GET. Eligible actions are
+a primary activation requesting another window (including `target="_blank"`),
+Ctrl+primary and middle-click. On tested WebKitGTK builds Enter on a focused
+new-window link also supplies the primary activation. A missing gesture or
+button cannot create a proposal. Scripted windows and form targets do not
+qualify. The provider cancels the original action and never creates a popup.
+
+Only the first unpolled HTTP(S) address is retained per view. The limit is
+4096 UTF-8 bytes and the authority must contain no user information. Polling
+consumes it once. Host navigation, reload, history traversal, main-document
+load and URI changes clear the slot. Remounting requires fresh opt-in.
+The address conveys no permission, sender identity, opener or operation ID.
+See the [decision](design/0006-mounted-browser-links.md) and
+[GTK checks](platform-support.md#testing-mounted-navigation).
+
 ## Approved downloads on Linux
 
 The optional `nilwebview.download` book works with ordinary and persistent
