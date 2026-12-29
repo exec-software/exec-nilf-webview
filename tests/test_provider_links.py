@@ -19,7 +19,7 @@ from test_provider_downloads import bind
 
 
 MARKER = "webview-gtk-links-ok"
-ENABLE, POLL, URI, ENABLE_LINKS, POLL_LINK = 1, 8, 9, 10, 11
+ENABLE, RELOAD, POLL, URI, ENABLE_LINKS, POLL_LINK = 1, 4, 8, 9, 10, 11
 PAGE = b"""<!doctype html><link rel="icon" href="data:,">
 <style>body{margin:0} a,button{display:block;width:100%;height:50px}</style>
 <a href="/new?q=1#spot" target="_blank">new</a>
@@ -219,6 +219,13 @@ def exercise(filename):
             settle()
             assert (link := poll()) == origin + "/new?q=1#spot", ("Enter", link)
             assert requests[-2:] == [("GET", "/timer"), ("GET", "/timer-fired")], requests
+            click(0)
+            call(browser, view, RELOAD)
+            # Poll before the next event pump. The host has already
+            # requested a replacement document at the same URI.
+            assert not (link := poll()), ("reload", link)
+            until(lambda: (pump(), requests.count(("GET", "/timer-fired")) == 2)[1], "reload")
+            settle()
             click(0)
             call(api.close, view)
             call(browser, view, POLL_LINK, reject=True)

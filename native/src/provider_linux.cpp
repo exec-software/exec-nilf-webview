@@ -106,6 +106,9 @@ struct BrowserEvents {
     std::size_t bytes = 0;
     bool overflow = false;
 
+    void discard_link() noexcept {
+        if (link) link->clear();
+    }
     void push(std::int64_t kind, std::string uri) {
         if (overflow) return;
         const auto size = sizeof(Update) + uri.size();
@@ -576,9 +579,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 void browser_update(LinuxContext &state, const std::shared_ptr<LinuxWindow> &window, std::int64_t kind) {
     if (!window->browser || window->browser->overflow) return;
-    if (window->browser->link && (kind == NILWV_BROWSER_STARTED ||
-        kind == NILWV_BROWSER_COMMITTED || kind == NILWV_BROWSER_URI_CHANGED))
-        window->browser->link->clear();
+    if (kind == NILWV_BROWSER_STARTED || kind == NILWV_BROWSER_COMMITTED || kind == NILWV_BROWSER_URI_CHANGED)
+        window->browser->discard_link();
     // WebKit's policy action may belong to a subframe. Only the WebView's
     // own active URI is suitable here, and never as page-message provenance.
     std::string uri;
@@ -1185,6 +1187,8 @@ void NILWV_CALL navigate(nilwv_context_v1 *context, std::int64_t id,
             state.navigation_finished(window, operation, true, uri);
             return;
         }
+        // The host may poll again before WebKit dispatches load-started.
+        if (window->browser) window->browser->discard_link();
         window->navigation_operation = operation;
         window->requested_uri = std::move(uri);
         window->initial_policy = true;
@@ -1218,6 +1222,7 @@ void NILWV_CALL load_html(nilwv_context_v1 *context, std::int64_t id,
         std::string requested_uri = "about:blank";
         const auto operation = state.start(window, Operation::navigation, out);
         if (!operation) return;
+        if (window->browser) window->browser->discard_link();
         window->navigation_operation = operation;
         window->requested_uri = std::move(requested_uri);
         window->initial_policy = true;
@@ -1678,6 +1683,7 @@ nilwebview_provider_v1_browser(nilwv_context_v1 *context, std::int64_t id,
         else {
             state.fail(out, NILWV_E_UNAVAILABLE, "No browser history entry in this direction"); return;
         }
+        window->browser->discard_link();
         success(out);
     });
 }

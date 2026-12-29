@@ -15,8 +15,16 @@ requests. WebKit keeps denying native windows. For an eligible HTTP or
 HTTPS GET link activated by the user, the host can poll the destination
 and decide whether to open it in a separate panel.
 
-Keep one pending destination per view. Drain it once and discard it when
-the source navigates or closes. The host must validate the destination,
+Use WebKit’s user gesture, link action, button and modifiers. Accept primary
+activations targeting a new window, Ctrl+primary and middle-click. Enter
+on a focused new-window link supplies a primary activation on the tested
+engine. Reject button zero even if a host-evaluated click carries a gesture.
+
+Keep only the first pending destination per view, up to 4096 UTF-8 bytes,
+without user information. Drain it once. Clear it at host navigation
+dispatch as well as on WebKit load and URI changes or close. This prevents
+a poll immediately after reload from consuming the old document’s link.
+The host must validate the destination,
 keep decisions bound to the originating document and clear stale prompts.
 The request conveys no opener, permission, POST body or operation ID.
 The ordinary browser event stream and v1 table stay unchanged.
@@ -36,4 +44,6 @@ a loopback HTTP server. Check denied windows before opt-in, the supported
 link gestures, ordinary navigation, scripts, forms, unsupported schemes,
 one-shot polling and cleanup. Verify that a proposed destination receives
 no request before the host acts. Compile and run the Matrix interface
-through the matching NIL VM and native Linux runtime.
+through the matching NIL VM and native Linux runtime. Run the
+[link consumer](../platform-support.md#testing-mounted-navigation) against
+an earlier browser SDK or provider as well to check graceful refusal.
